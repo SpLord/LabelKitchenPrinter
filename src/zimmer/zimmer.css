@@ -464,6 +464,19 @@ button.zimmer-knopf:active { transform: translateY(0.2cqw); box-shadow: 0 0.1cqw
   font-size: 1.3cqw; font-weight: 800; display: grid; place-items: center;
   animation: karte-puls 2.4s ease-in-out infinite;
 }
+/* Reiter Heute | Erfolge (2.16.0) */
+.zimmer-reiter { display: flex; gap: 1cqw; margin-bottom: 1.4cqw; }
+.zimmer-reiter button {
+  position: relative; flex: 1; min-height: 5cqw; border-radius: 1.4cqw; border: 0.3cqw solid var(--kontur);
+  background: #f5efe6; font: inherit; font-size: 1.9cqw; font-weight: 800; color: #2f2a26; cursor: pointer;
+}
+.zimmer-reiter button.aktiv { background: #fbbf24; box-shadow: 0 0.4cqw 0 var(--kontur); }
+.zimmer-reiter button:focus-visible { outline: 0.4cqw solid #f59e0b; outline-offset: 0.3cqw; }
+.zimmer-statistik {
+  display: flex; flex-wrap: wrap; gap: 0.8cqw 2cqw; justify-content: center;
+  margin: 0 0 1.4cqw; font-size: 1.5cqw; color: #4b5563;
+}
+.zimmer-statistik strong { color: #2f2a26; font-size: 1.8cqw; }
 .zimmer-aufgaben ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.2cqw; }
 .zimmer-aufgaben li {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2cqw;

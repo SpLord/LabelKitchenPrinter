@@ -55,10 +55,16 @@ export const VERFALL_FAKTOR_SCHLAF = 0.5;
 
 /*
   Krank wird sie nur bei anhaltender Vernachlässigung, nicht als Zufall.
-  Bedingung: Hunger oder Durst länger als sechs Stunden unter 15.
+  Bedingung: Hunger oder Durst länger als zwölf Stunden unter 15.
+
+  Seit 2.16.0 fällt der Hunger wie bei einer echten Katze (verfall.js) – von
+  hungrig bis unter 15 sind es dann nur noch fünf Stunden. Deshalb zwölf statt
+  sechs Stunden Frist: ein verpasster Abend macht keine kranke Katze, erst wer
+  sie auch am nächsten Tag hungern lässt. Ist die Küche zu, fällt sie gar nicht
+  so tief (Ruheboden).
 */
 export const KRANK_SCHWELLE = 15;
-export const KRANK_NACH_STUNDEN = 6;
+export const KRANK_NACH_STUNDEN = 12;
 
 export const wirdKrank = ({ hunger, thirst, notSeit, krank }, jetzt = Date.now()) => {
   if (krank) return true;

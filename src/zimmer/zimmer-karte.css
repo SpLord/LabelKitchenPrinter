@@ -38,6 +38,19 @@
 @keyframes karte-puls { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 @media (prefers-reduced-motion: reduce) { .kuechen-karte-punkt { animation: none; } }
 
+/* Füllstände für Hunger (rot) und Durst (blau), im linken Innenrand der Pille */
+.kuechen-karte { padding-left: 30px; }
+.kuechen-karte-balken { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 3px; height: 26px; }
+.kuechen-karte-balken span {
+  position: relative; width: 6px; height: 100%; border-radius: 3px; background: #f5efe6;
+  border: 1.5px solid #2f2a26; overflow: hidden;
+}
+.kuechen-karte-balken i { position: absolute; left: 0; right: 0; bottom: 0; transition: height 600ms ease; }
+.kuechen-karte-balken .hunger i { background: #ef4444; }
+.kuechen-karte-balken .durst i { background: #3b82f6; }
+.kuechen-karte-balken .knapp { animation: karte-puls 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .kuechen-karte-balken .knapp { animation: none; } }
+
 .kuechen-karte-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
 .kuechen-karte-text strong { font-size: 1.05rem; font-weight: 800; }
 .kuechen-karte-text span {

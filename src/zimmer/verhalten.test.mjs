@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ORTE, PORTION, SCHLUCK, SCHWELLE, WASSER_SCHLUCK, naechsteTaetigkeit, selbstVersorgung, wegDauer, wirkung } from './verhalten.js';
+import {
+  APPETIT, FRISCH, ORTE, PORTION, SCHLUCK, SCHWELLE, WASSER_SCHLUCK,
+  kommtZumFrischen, naechsteTaetigkeit, selbstVersorgung, wegDauer, wirkung,
+} from './verhalten.js';
 
 const satt = { hunger: 80, durst: 80, napf: 50, moebel: new Set() };
 const immer = (wert) => () => wert;
@@ -35,6 +38,50 @@ test('selbstVersorgung: Durst vor Hunger, nur wenn nötig und etwas da ist', () 
   assert.equal(selbstVersorgung({ ...satt, durst: 10, wasser: 0, hunger: 10 }), 'fressen');
   // krank und nachts gilt es genauso – Hunger kennt keine Uhrzeit
   assert.equal(selbstVersorgung({ ...satt, hunger: 10, krank: true, nacht: true }), 'fressen');
+});
+
+/*
+  2.16.0 – wie eine echte Katze: sie wartet nicht, bis sie richtig hungrig
+  ist. Steht etwas da und sie hat Appetit, frisst sie eine Portion. Gebettelt
+  wird weiter erst ab SCHWELLE.
+*/
+test('Appetit: mit Futter im Napf frisst sie schon unter APPETIT, nicht erst hungrig', () => {
+  assert.ok(APPETIT > SCHWELLE);
+  assert.equal(selbstVersorgung({ ...satt, hunger: APPETIT - 1 }), 'fressen');
+  assert.equal(selbstVersorgung({ ...satt, hunger: APPETIT }), null);
+  assert.equal(selbstVersorgung({ ...satt, durst: APPETIT - 1 }), 'trinken');
+  const happen = naechsteTaetigkeit({ ...satt, hunger: APPETIT - 1 });
+  assert.equal(happen.art, 'fressen');
+  assert.equal(happen.blase, null, 'ein Happen zwischendurch ist kein Notfall');
+  assert.equal(naechsteTaetigkeit({ ...satt, hunger: SCHWELLE - 1 }).blase, 'hunger');
+});
+
+test('Appetit ohne Futter: sie bettelt erst, wenn sie wirklich Hunger hat', () => {
+  const frei = naechsteTaetigkeit({ ...satt, hunger: APPETIT - 1, napf: 0 }, () => 0.5);
+  assert.notEqual(frei.art, 'betteln');
+  assert.equal(naechsteTaetigkeit({ ...satt, hunger: SCHWELLE - 1, napf: 0 }).art, 'betteln');
+  const ohneWasser = naechsteTaetigkeit({ ...satt, durst: APPETIT - 1, wasser: 0 }, () => 0.5);
+  assert.notEqual(ohneWasser.art, 'wasserLeer');
+});
+
+test('leere Schale, aber Futter da: erst fressen, dann vor der Schale warten', () => {
+  assert.equal(naechsteTaetigkeit({ ...satt, durst: 10, wasser: 0, hunger: 30 }).art, 'fressen');
+  assert.equal(naechsteTaetigkeit({ ...satt, durst: 10, wasser: 0 }).art, 'wasserLeer');
+});
+
+test('nachts: für einen Happen steht sie nicht auf, bei echtem Hunger schon', () => {
+  assert.equal(naechsteTaetigkeit({ ...satt, nacht: true, hunger: APPETIT - 1 }).art, 'schlafen');
+  assert.equal(naechsteTaetigkeit({ ...satt, nacht: true, hunger: SCHWELLE - 1 }).art, 'fressen');
+  assert.equal(naechsteTaetigkeit({ ...satt, nacht: true, durst: SCHWELLE - 1, wasser: 50 }).art, 'trinken');
+  // nichts da: weiterschlafen statt nachts betteln
+  assert.equal(naechsteTaetigkeit({ ...satt, nacht: true, hunger: 5, napf: 0 }).art, 'schlafen');
+});
+
+test('frisch hingestellt: sie kommt sofort, ausser sie ist pappsatt', () => {
+  assert.ok(FRISCH > APPETIT);
+  assert.equal(kommtZumFrischen(FRISCH - 1), true);
+  assert.equal(kommtZumFrischen(FRISCH), false);
+  assert.equal(kommtZumFrischen(undefined), false);
 });
 
 test('Rangfolge: nachts schläft sie, in der Höhle, wenn es eine gibt', () => {

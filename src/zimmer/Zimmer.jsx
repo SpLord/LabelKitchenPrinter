@@ -26,7 +26,7 @@ import SpielBlasen from './SpielBlasen.jsx';
 import SpielNachmachen from './SpielNachmachen.jsx';
 import SpielWolle from './SpielWolle.jsx';
 import { NACHMACHEN, amBoden, blasenLaune, nachmachenLohn, wolleLaune } from './spiele3.js';
-import { ORTE } from './verhalten.js';
+import { ORTE, kommtZumFrischen } from './verhalten.js';
 import SpielHuepfer from './SpielHuepfer.jsx';
 import SpielDreier from './SpielDreier.jsx';
 import SpielAngeln from './SpielAngeln.jsx';
@@ -251,8 +251,8 @@ function SpieleKarten({ onSpiel, muenzen }) {
   );
 }
 
-function Blatt({ bereich, zustand, onZu, onSpiel, onGekauft, onAngezogen, onLohn, onGefuettert }) {
-  const titel = BEREICHE.find((b) => b.id === bereich)?.titel ?? ({ herzen: 'Freundschaft', aufgaben: 'Aufgaben für heute' }[bereich] ?? '');
+function Blatt({ bereich, zustand, onZu, onSpiel, onGekauft, onAngezogen, onLohn, onGefuettert, onWasser }) {
+  const titel = BEREICHE.find((b) => b.id === bereich)?.titel ?? ({ herzen: 'Freundschaft', aufgaben: 'Aufgaben und Erfolge' }[bereich] ?? '');
   return (
     <div className="zimmer-blatt-huelle" onClick={onZu}>
       <section className="zimmer-blatt" role="dialog" aria-label={titel} onClick={(e) => e.stopPropagation()}>
@@ -306,7 +306,8 @@ function Blatt({ bereich, zustand, onZu, onSpiel, onGekauft, onAngezogen, onLohn
                 </svg>
                 <h3>Notration</h3>
                 <p>Keine Münzen? Einmal am Tag gibt es kostenlos +20.</p>
-                <button className="zimmer-preis" disabled={zustand.notrationHeute} onClick={zustand.notrationGeben}>kostenlos</button>
+                <button className="zimmer-preis" disabled={zustand.notrationHeute}
+                        onClick={() => { if (zustand.notrationGeben()) onGefuettert?.({ id: 'trocken' }); }}>kostenlos</button>
                 {zustand.notrationHeute && <small>Morgen wieder</small>}
               </article>
             ) : null}
@@ -321,7 +322,7 @@ function Blatt({ bereich, zustand, onZu, onSpiel, onGekauft, onAngezogen, onLohn
               ) : (
                 <>
                   <p>Schale {Math.round(zustand.wasser)} % voll – Auffüllen ist kostenlos.</p>
-                  <button className="zimmer-preis" disabled={zustand.wasser >= 100} onClick={zustand.wasserAuffuellen}>auffüllen</button>
+                  <button className="zimmer-preis" disabled={zustand.wasser >= 100} onClick={onWasser}>auffüllen</button>
                 </>
               )}
             </article>
@@ -359,6 +360,8 @@ export default function Zimmer({ zustand, onZu }) {
   const [spiel, setSpiel] = useState(null);       // 'feder' | 'leckerli' | null
   const spielRef = useRef(spiel);
   spielRef.current = spiel;
+  const huetchenGespieltRef = useRef(false);
+  const reiseGespieltRef = useRef(false);
   // Tippt man gleich nach dem Öffnen etwas an, gewinnt der Tipp gegen die Begrüssung
   const begruessungRef = useRef([]);
   const begruessungAbbrechen = () => { begruessungRef.current.forEach(clearTimeout); begruessungRef.current = []; };
@@ -492,6 +495,7 @@ export default function Zimmer({ zustand, onZu }) {
     muenzSpielEnde(freiLohn(punkte), `${punkte} Punkte`);
   }, [muenzSpielEnde, zaehle]);
   const reiseGeschafft = useCallback((sterne) => {
+    reiseGespieltRef.current = true;
     zaehle('reise');
     zaehle('sterne', sterne);
   }, [zaehle]);
@@ -502,7 +506,9 @@ export default function Zimmer({ zustand, onZu }) {
   const reiseZu = useCallback(() => {
     setSpiel(null);
     freigeben();
-    pflege('spielen');
+    // Nur die Karte ansehen ist noch kein Spiel
+    if (reiseGespieltRef.current) pflege('spielen');
+    reiseGespieltRef.current = false;
   }, [freigeben, pflege]);
   const angelnEnde = useCallback((r) => {
     zaehle('fische', r.gefangen.filter((a) => a !== 'schuh').length);
@@ -616,7 +622,9 @@ export default function Zimmer({ zustand, onZu }) {
 
   // Tipp auf die Wasserschale: auffüllen, mit kurzer Meldung
   const wasserAuffuellen = () => {
-    if (zustand.wasserAuffuellen()) setErgebnis('Frisches Wasser – danke!');
+    if (!zustand.wasserAuffuellen()) return;
+    setErgebnis('Frisches Wasser – danke!');
+    if (kommtZumFrischen(zustand.durst)) katze.tue(ORTE.wasser, 'trinken', 6_000);
   };
 
   // 2.10.0: Kuscheln (lange drücken), Locken (Boden), Fenster und Aquarium antippen
@@ -673,6 +681,11 @@ export default function Zimmer({ zustand, onZu }) {
 
   // Besonderes Futter (2.14.0): eine kleine Meldung, und es zählt für die Aufgaben
   const gefuettert = (f) => {
+    // Frisches Futter: sie läuft gleich hin und frisst (2.16.0) – ausser pappsatt
+    if (kommtZumFrischen(zustand.hunger)) {
+      begruessungAbbrechen();
+      tue(ORTE.napf, 'fressen', 7_000);
+    }
     if (f.id === 'trocken' || f.id === 'nass') return;
     zustand.zaehle('besonders');
     setErgebnis({
@@ -689,6 +702,9 @@ export default function Zimmer({ zustand, onZu }) {
     zustand.naeher('streicheln', FREUNDSCHAFT_STREICHELN);
     setHerzchen((n) => n + 1);
   };
+
+  // Fertige Tagesaufgaben plus erreichte Erfolge – die Zahl am Knopf oben
+  const zumAbholen = offeneBelohnungen(zustand.aufgaben) + zustand.erfolgeOffen;
 
   return (
     <div className={`zimmer ${['versteck', 'huepfer', 'angeln'].includes(spiel) ? 'katze-versteckt' : ''}`} role="dialog" aria-label="Katzenzimmer">
@@ -755,9 +771,9 @@ export default function Zimmer({ zustand, onZu }) {
           </span>
           {/* Aufgaben für heute; die Zahl zeigt fertige, noch nicht abgeholte */}
           <button className="zimmer-knopf zimmer-aufgaben-knopf" onClick={() => setBereich('aufgaben')}
-                  aria-label={`Aufgaben für heute${offeneBelohnungen(zustand.aufgaben) ? ` – ${offeneBelohnungen(zustand.aufgaben)} zum Abholen` : ''}`}>
+                  aria-label={`Aufgaben für heute und Erfolge${zumAbholen ? ` – ${zumAbholen} zum Abholen` : ''}`}>
             <Symbol name="aufgaben" groesse={30} />
-            {offeneBelohnungen(zustand.aufgaben) > 0 && <span className="zimmer-abzeichen">{offeneBelohnungen(zustand.aufgaben)}</span>}
+            {zumAbholen > 0 && <span className="zimmer-abzeichen">{zumAbholen}</span>}
           </button>
           <Vollbild />
         </header>
@@ -778,8 +794,9 @@ export default function Zimmer({ zustand, onZu }) {
         {spiel === 'huetchen' && (
           <ErrorBoundary label="Das Hütchenspiel">
             <ShellGame
-              onClose={() => { setSpiel(null); pflege('spielen'); }}
-              onResult={(delta) => setMuenzen((c) => Math.max(0, c + delta))}
+              // Nur wer wirklich gespielt hat, hat gespielt: öffnen und schliessen zählt nicht
+              onClose={() => { setSpiel(null); if (huetchenGespieltRef.current) pflege('spielen'); huetchenGespieltRef.current = false; }}
+              onResult={(delta) => { huetchenGespieltRef.current = true; setMuenzen((c) => Math.max(0, c + delta)); }}
               streak={zustand.huetchenSerie}
               onStreak={zustand.setHuetchenSerie}
               balance={zustand.muenzen}
@@ -803,7 +820,7 @@ export default function Zimmer({ zustand, onZu }) {
           <HerzFeier neu={zustand.neueFreischaltungen} name={zustand.name} onWeiter={zustand.freischaltungenGesehen} />
         )}
         {bereich && <Blatt bereich={bereich} zustand={zustand} onZu={() => setBereich(null)} onSpiel={spielStarten} onGekauft={gekauft}
-                                  onGefuettert={gefuettert} onLohn={(l) => setErgebnis(`+${l} Münzen – gut gemacht!`)}
+                                  onGefuettert={gefuettert} onWasser={wasserAuffuellen} onLohn={(l) => setErgebnis(`+${l} Münzen – gut gemacht!`)}
                                   onAngezogen={(a) => setErgebnis(`${a.name} gekauft – ${zustand.name} trägt es`)} />}
       </div>
     </div>

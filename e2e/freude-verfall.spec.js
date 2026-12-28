@@ -1,6 +1,6 @@
 import { test, expect, grundaufbau } from './hilfen.js';
 import { FREUDE_VERFALL_PRO_STUNDE } from '../src/cat/tamagotchi.js';
-import { DECAY_PER_HOUR } from '../src/cat/needs.js';
+import { HUNGER_PRO_STUNDE } from '../src/cat/verfall.js';
 
 /*
   Die Zufriedenheit sank nie. Der Abbau-Intervall hing an hunger/thirst, und
@@ -32,7 +32,7 @@ test('Zufriedenheit fällt tagsüber ohne Not um den Stundenwert', async ({ page
 
   const lesen = (k) => page.evaluate((key) => Number(localStorage.getItem(key)), k);
   // Gegenprobe: der Hunger fiel, der Intervall lief also wirklich
-  expect(await lesen('cat_hunger')).toBeCloseTo(80 - DECAY_PER_HOUR, 0);
+  expect(await lesen('cat_hunger')).toBeCloseTo(80 - HUNGER_PRO_STUNDE, 0);
   const freude = await lesen('cat_freude');
   expect(freude).toBeGreaterThan(70 - FREUDE_VERFALL_PRO_STUNDE - 1);
   expect(freude).toBeLessThan(70 - FREUDE_VERFALL_PRO_STUNDE + 1);

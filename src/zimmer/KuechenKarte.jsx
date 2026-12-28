@@ -25,9 +25,16 @@ export default function KuechenKarte({ zustand, onOeffnen }) {
   const braucht = zustand.krank || zustand.bedarf.length > 0 || zustand.geschenkHeute
     || (zustand.wasser <= 0 && !zustand.moebel.has('trinkbrunnen'));
   return (
-    <button className="kuechen-karte" onClick={onOeffnen} aria-label={`${zustand.name} ${text} – Katzenzimmer öffnen`}>
+    <button className="kuechen-karte" onClick={onOeffnen} aria-label={`${zustand.name} ${text} – Katzenzimmer öffnen`}
+            title={`Hunger gestillt ${Math.round(zustand.hunger)} % · Durst gestillt ${Math.round(zustand.durst)} %`}>
       {/* Kein Katzenbild mehr in der Karte: die Katze selbst läuft daneben
           (KuechenKatze), und ein Bild hier nahm ihr 64 px Platz weg */}
+      {/* Zwei schmale Füllstände im linken Rand (2.16.0): wie satt, wie durstig –
+          ohne dass die Karte breiter wird oder man das Zimmer öffnen muss */}
+      <span className="kuechen-karte-balken" aria-hidden="true">
+        <span className={`hunger ${zustand.hunger < 40 ? 'knapp' : ''}`}><i style={{ height: `${Math.round(zustand.hunger)}%` }} /></span>
+        <span className={`durst ${zustand.durst < 40 ? 'knapp' : ''}`}><i style={{ height: `${Math.round(zustand.durst)}%` }} /></span>
+      </span>
       <span className="kuechen-karte-text">
         <strong>{zustand.name}{braucht && <span className="kuechen-karte-punkt" aria-hidden="true" />}</strong>
         <span>{text}</span>

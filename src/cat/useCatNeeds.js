@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { catchUp, clampNeed, decayOver, feed } from './needs.js';
+import { clampNeed, feed } from './needs.js';
 import {
-  KRANK_SCHWELLE, MEDIZIN_FUELLT, VERFALL_FAKTOR_SCHLAF,
+  KRANK_SCHWELLE, MEDIZIN_FUELLT,
   freudeVerfall, gesamtzustand, schlaeft, wirdKrank,
 } from './tamagotchi.js';
+import { DURST_PRO_STUNDE, HUNGER_PRO_STUNDE, RUHE_NACH, TOBEN, nachDemToben, verfallen } from './verfall.js';
 
 const KEY_HUNGER = 'cat_hunger';
 const KEY_THIRST = 'cat_thirst';
@@ -11,8 +12,16 @@ const KEY_FREUDE = 'cat_freude';
 const KEY_KRANK = 'cat_krank';
 const KEY_NOT_SEIT = 'cat_notSeit';
 const KEY_SEEN = 'cat_lastSeen';
+const KEY_AKTIV = 'cat_lastAktiv';
 const START = 80;
 const TAKT = 60000; // eine Minute
+
+const lesenZeit = (key) => {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch { return null; }
+};
 
 const lesen = (key) => {
   try {
@@ -33,14 +42,12 @@ const schreiben = (key, wert) => {
 };
 
 /*
-  Hunger und Durst der Katze.
+  Hunger, Durst und Zufriedenheit der Katze.
 
-  Der Verfall hängt an der echten Uhr, nicht an Intervall-Ticks: ein
-  geschlossener Tab hielt die Werte sonst künstlich hoch. Zeit ohne die Seite
-  wird beim Laden nachgeholt, aber gedeckelt – sonst wäre die Katze nach jedem
-  Wochenende völlig ausgehungert.
-
-  Die Rechenregeln liegen in needs.js und sind dort getestet.
+  Alles hängt an der echten Uhr (Regeln in verfall.js): nachgeholt wird die
+  Spanne seit dem letzten Mal – beim Minutentakt, beim Aufwachen des Tablets
+  und beim Laden. Bis 2.15.1 fiel je Tick ein fester Betrag; schlief das
+  Tablet, stand der Hunger, und sie wurde praktisch nie hungrig.
 */
 const OHNE_WIRKUNG = { hungerFaktor: 1, durstFaktor: 1, freudeFaktor: 1, schlafErholung: false };
 
@@ -49,14 +56,6 @@ export const SCHLAF_ERHOLUNG_PRO_STUNDE = 4;
 
 export default function useCatNeeds(haeufchen = 0, wirkung = OHNE_WIRKUNG) {
   const { hungerFaktor, durstFaktor, freudeFaktor, schlafErholung } = { ...OHNE_WIRKUNG, ...wirkung };
-  /*
-    Über Refs, nicht über Abhängigkeiten: hinge der Nachhol-Effekt an den
-    Faktoren, liefe er beim Kauf eines Futterautomaten erneut und würde die
-    Abwesenheit ein zweites Mal abziehen. Der Wert darf sich ändern, der
-    Effekt nicht neu starten.
-  */
-  const bremseRef = useRef({ hungerFaktor, durstFaktor });
-  bremseRef.current = { hungerFaktor, durstFaktor };
   const [hunger, setHunger] = useState(() => lesen(KEY_HUNGER));
   const [thirst, setThirst] = useState(() => lesen(KEY_THIRST));
   const [freude, setFreude] = useState(() => lesen(KEY_FREUDE));
@@ -74,70 +73,78 @@ export default function useCatNeeds(haeufchen = 0, wirkung = OHNE_WIRKUNG) {
   }, [krank]);
 
   useEffect(() => {
-    try {
-      const roh = Number(localStorage.getItem(KEY_NOT_SEIT));
-      notSeitRef.current = Number.isFinite(roh) && roh > 0 ? roh : null;
-    } catch { /* gesperrt */ }
+    notSeitRef.current = lesenZeit(KEY_NOT_SEIT);
   }, []);
 
+  /*
+    Der Ablauf liest den Stand über einen Ref und startet genau einmal. Hinge
+    er an [hunger, thirst, ...], würde er bei jeder Änderung neu beginnen –
+    derselbe Fehler, der den Zufriedenheitsverfall monatelang lahmgelegt hat.
+  */
+  const standRef = useRef(null);
+  standRef.current = { hunger, thirst, haeufchen, hungerFaktor, durstFaktor, freudeFaktor, schlafErholung };
+
   useEffect(() => {
-    const stempeln = () => schreiben(KEY_SEEN, Date.now());
+    // Bis wohin ist schon gerechnet, und wann hat zuletzt jemand das Tablet angefasst?
+    let gerechnetBis = lesenZeit(KEY_SEEN) ?? Date.now();
+    let aktiv = lesenZeit(KEY_AKTIV) ?? gerechnetBis;
+    let aktivGespeichert = aktiv;
 
-    try {
-      const lastSeen = Number(localStorage.getItem(KEY_SEEN));
-      if (Number.isFinite(lastSeen) && lastSeen > 0) {
-        const { hungerFaktor: hf, durstFaktor: df } = bremseRef.current;
-        setHunger((h) => catchUp({ hunger: h, thirst: 100, lastSeen, hungerFaktor: hf }).hunger);
-        setThirst((t) => catchUp({ hunger: 100, thirst: t, lastSeen, durstFaktor: df }).thirst);
-      }
-    } catch { /* ohne Zeitstempel beginnt der Verfall einfach jetzt */ }
-    stempeln();
+    const nachholen = () => {
+      const jetzt = Date.now();
+      const von = gerechnetBis;
+      // Uhr zurückgestellt oder doppelt ausgelöst: nichts zu tun
+      if (!(jetzt > von)) { gerechnetBis = Math.min(gerechnetBis, jetzt); return; }
+      gerechnetBis = jetzt;
+      schreiben(KEY_SEEN, jetzt);
 
-    const id = setInterval(() => {
-      // Nachts ruht sie: halber Verfall statt Pflegefehler wie im Original.
-      const takt = schlaeft() ? TAKT * VERFALL_FAKTOR_SCHLAF : TAKT;
-      // Gekaufte Ausstattung bremst den Verfall. Der Faktor sitzt an der
-      // Zeitspanne, weil decayOver linear darin ist – so gilt dieselbe Regel
-      // hier wie beim Nachholen der Abwesenheit.
-      setHunger((v) => decayOver(v, takt * bremseRef.current.hungerFaktor));
-      setThirst((v) => decayOver(v, takt * bremseRef.current.durstFaktor));
-      stempeln();
-    }, TAKT);
+      const st = standRef.current;
+      const spanne = { von, bis: jetzt, aktivBis: aktiv + RUHE_NACH };
+      setHunger((v) => verfallen(v, { ...spanne, proStunde: HUNGER_PRO_STUNDE, faktor: st.hungerFaktor }));
+      setThirst((v) => verfallen(v, { ...spanne, proStunde: DURST_PRO_STUNDE, faktor: st.durstFaktor }));
+      // Zufriedenheit: schneller, wenn etwas fehlt oder Dreck liegt; mit
+      // Kuschelhöhle ist die Nacht Erholung statt Abbau
+      setFreude((v) => verfallen(v, {
+        ...spanne,
+        proStunde: freudeVerfall({ hunger: st.hunger, thirst: st.thirst, haeufchen: st.haeufchen }),
+        faktor: st.freudeFaktor,
+        nachtPlus: st.schlafErholung ? SCHLAF_ERHOLUNG_PRO_STUNDE : 0,
+      }));
+    };
 
-    return () => { clearInterval(id); stempeln(); };
+    /*
+      Jemand ist da. Erst nachholen, dann merken: sonst zählte das ganze
+      Wochenende als "besetzt", sobald am Montag der erste Finger aufs Glas kommt.
+    */
+    const angefasst = () => {
+      nachholen();
+      aktiv = Date.now();
+      if (aktiv - aktivGespeichert > 30_000) { aktivGespeichert = aktiv; schreiben(KEY_AKTIV, aktiv); }
+    };
+    const aufgewacht = () => { if (document.visibilityState === 'visible') nachholen(); };
+
+    nachholen();
+    const id = setInterval(nachholen, TAKT);
+    window.addEventListener('pointerdown', angefasst, true);
+    window.addEventListener('keydown', angefasst, true);
+    window.addEventListener('etikett-gedruckt', angefasst);
+    document.addEventListener('visibilitychange', aufgewacht);
+    window.addEventListener('focus', nachholen);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('pointerdown', angefasst, true);
+      window.removeEventListener('keydown', angefasst, true);
+      window.removeEventListener('etikett-gedruckt', angefasst);
+      document.removeEventListener('visibilitychange', aufgewacht);
+      window.removeEventListener('focus', nachholen);
+      schreiben(KEY_AKTIV, aktiv);
+    };
   }, []);
 
   // Stabile Referenzen: sonst startet jede Effektschleife, die sie als
   // Abhängigkeit führt, bei jedem Render neu.
   const fuettern = useCallback((menge) => setHunger((v) => feed(v, menge)), []);
   const traenken = useCallback((menge) => setThirst((v) => feed(v, menge)), []);
-
-  /*
-    Der Abbau-Intervall liest den Stand über einen Ref. Hing er an
-    [hunger, thirst, ...], wurde er bei jeder Änderung abgebaut und neu
-    gestartet – und der Hunger ändert sich jede Minute, also genau im Takt des
-    Intervalls. Er löste nie aus, die Zufriedenheit sank nie (gemessen: nach
-    60 Minuten Hunger -1,2, Zufriedenheit +-0). Jetzt läuft er einmal durch.
-  */
-  const freudeStandRef = useRef({ hunger, thirst, haeufchen, freudeFaktor, schlafErholung });
-  freudeStandRef.current = { hunger, thirst, haeufchen, freudeFaktor, schlafErholung };
-
-  // Zufriedenheit fällt eigenständig, schneller wenn etwas fehlt oder Dreck liegt
-  useEffect(() => {
-    const id = setInterval(() => {
-      const { hunger: h, thirst: d, haeufchen: dreck, freudeFaktor: ff, schlafErholung: erholung } = freudeStandRef.current;
-      // Mit Kuschelhöhle ist die Nacht Erholung statt Abbau – der einzige
-      // Zeitraum, in dem die Zufriedenheit von allein steigt.
-      if (schlaeft() && erholung) {
-        setFreude((v) => clampNeed(v + SCHLAF_ERHOLUNG_PRO_STUNDE / 60));
-        return;
-      }
-      const rate = freudeVerfall({ hunger: h, thirst: d, haeufchen: dreck }) * ff;
-      const verlust = (schlaeft() ? VERFALL_FAKTOR_SCHLAF : 1) * (rate / 60);
-      setFreude((v) => clampNeed(v - verlust));
-    }, TAKT);
-    return () => clearInterval(id);
-  }, []);
 
   // Krank wird sie nur nach anhaltender Not – nie zufällig, nie tödlich.
   useEffect(() => {
@@ -155,6 +162,11 @@ export default function useCatNeeds(haeufchen = 0, wirkung = OHNE_WIRKUNG) {
   }, [hunger, thirst, krank]);
 
   const erfreuen = useCallback((menge) => setFreude((v) => feed(v, menge)), []);
+  // Nach einem Spiel: durstig und ein bisschen hungrig (verfall.js)
+  const toben = useCallback(() => {
+    setHunger((v) => nachDemToben(v, TOBEN.hunger));
+    setThirst((v) => nachDemToben(v, TOBEN.durst));
+  }, []);
 
   const heilen = useCallback(() => {
     setKrank(false);
@@ -169,8 +181,8 @@ export default function useCatNeeds(haeufchen = 0, wirkung = OHNE_WIRKUNG) {
       hunger, thirst, freude, krank,
       zustand: gesamtzustand({ hunger, thirst, freude, krank }),
       schlaeft: schlaeft(),
-      fuettern, traenken, erfreuen, heilen,
+      fuettern, traenken, erfreuen, heilen, toben,
     }),
-    [hunger, thirst, freude, krank, fuettern, traenken, erfreuen, heilen],
+    [hunger, thirst, freude, krank, fuettern, traenken, erfreuen, heilen, toben],
   );
 }

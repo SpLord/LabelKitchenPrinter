@@ -1,5 +1,5 @@
 import { test, expect, grundaufbau } from './hilfen.js';
-import { DECAY_PER_HOUR } from '../src/cat/needs.js';
+import { HUNGER_PRO_STUNDE, RUHE_BODEN } from '../src/cat/verfall.js';
 
 /*
   Aus den Tests des alten Spiels übernommen (Etappe 8, 2026-10-06): was dort
@@ -143,18 +143,40 @@ test('Hütchenspiel steht mittig, beim Merken ist die Münze wirklich zu sehen',
   expect(sicht.groesse).toBeGreaterThan(30);
 });
 
-test('Abwesenheit zehrt, ist aber gedeckelt', async ({ page }) => {
-  const stunden = (h) => Date.now() - h * 3_600_000;
-  // Aus der Rate abgeleitet statt fest eingetragen – die Rate wurde schon einmal gesenkt
-  await laden(page, ['DYMO Küche'], { cat_hunger: 100, cat_thirst: 100, cat_lastSeen: stunden(10) });
-  const nachKurz = await page.evaluate(() => Number(localStorage.getItem('cat_hunger')));
-  expect(nachKurz).toBeGreaterThan(100 - 10 * DECAY_PER_HOUR - 1);
-  expect(nachKurz).toBeLessThan(100 - 10 * DECAY_PER_HOUR + 1);
+/*
+  2.16.0: Hunger läuft über echte Zeit. Die Uhr steht fest auf einem
+  Nachmittag, damit Tag/Nacht und Ruhe nicht vom Zeitpunkt des Testlaufs abhängen.
+*/
+const NACHMITTAG = new Date('2026-10-06T14:00:00').getTime();
+const vor = (h) => NACHMITTAG - h * 3_600_000;
+
+test('Abwesenheit: vier Stunden weg heisst vier Stunden hungriger', async ({ page }) => {
+  await page.clock.install({ time: new Date(NACHMITTAG) });
+  await laden(page, ['DYMO Küche'], { cat_hunger: 100, cat_thirst: 100, cat_lastSeen: vor(4), cat_lastAktiv: vor(4) });
+  const hunger = await page.evaluate(() => Number(localStorage.getItem('cat_hunger')));
+  expect(hunger).toBeCloseTo(100 - 4 * HUNGER_PRO_STUNDE, 0);
 });
 
-test('Abwesenheit: nach Wochen begrüsst sie nicht völlig ausgehungert', async ({ page }) => {
-  await laden(page, ['DYMO Küche'], { cat_hunger: 100, cat_thirst: 100, cat_lastSeen: Date.now() - 30 * 24 * 3_600_000 });
-  expect(await page.evaluate(() => Number(localStorage.getItem('cat_hunger')))).toBe(75);
+test('Abwesenheit: nach Wochen begrüsst sie sehr hungrig, aber nicht ausgehungert', async ({ page }) => {
+  await page.clock.install({ time: new Date(NACHMITTAG) });
+  // Napf und Schale leer – sonst bedient sie sich gleich selbst
+  await laden(page, ['DYMO Küche'], {
+    cat_hunger: 100, cat_thirst: 100, cat_lastSeen: vor(30 * 24), cat_lastAktiv: vor(30 * 24), zimmer_napf: 0, zimmer_wasser: 0,
+  });
+  expect(await page.evaluate(() => Number(localStorage.getItem('cat_hunger')))).toBe(RUHE_BODEN);
+  expect(await page.evaluate(() => Number(localStorage.getItem('cat_thirst')))).toBe(RUHE_BODEN);
+  expect(await page.evaluate(() => localStorage.getItem('cat_krank'))).toBe('0');
+});
+
+/* Der eigentliche Fehler bis 2.15.1: ohne Neuladen stand der Hunger, sobald das Tablet schlief. */
+test('Tablet schläft über Stunden: beim Aufwachen ist die Zeit nachgeholt, ohne Neuladen', async ({ page }) => {
+  await page.clock.install({ time: new Date(NACHMITTAG) });
+  await laden(page, ['DYMO Küche'], { cat_hunger: 100, cat_thirst: 100, cat_lastSeen: NACHMITTAG, zimmer_napf: 0, zimmer_wasser: 0 });
+  // Die Uhr springt zwei Stunden weiter, ohne dass ein Timer gelaufen wäre (Gerät im Schlaf)
+  await page.clock.setSystemTime(new Date(NACHMITTAG + 2 * 3_600_000));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => page.evaluate(() => Number(localStorage.getItem('cat_hunger'))))
+    .toBeCloseTo(100 - 2 * HUNGER_PRO_STUNDE, 0);
 });
 
 test('frisches Gerät: satte Katze, keine Fehlermeldung, Katze in der Kopfleiste', async ({ page }) => {

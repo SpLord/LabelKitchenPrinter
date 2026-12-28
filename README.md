@@ -24,10 +24,20 @@ Karte oder Katze öffnet das Zimmer.
 - **Versorgen:** Napf füllen (Münzen), Wasser ist kostenlos, Medizin und eine
   tägliche Notration verhindern Sackgassen. Krankheit heilt nach 12 h guter
   Versorgung auch von selbst.
+- **Hunger und Durst wie bei einer echten Katze** (seit 2.16.0, `src/cat/verfall.js`):
+  gerechnet wird über die echte Uhr, auch wenn das Tablet schläft. Von satt bis
+  hungrig rund zehn wache Stunden, nachts halb so schnell; Durst etwas eher.
+  Steht etwas da, frisst und trinkt sie in Portionen, sobald sie Appetit hat –
+  frisch Hingestelltes sofort. Spielen macht durstig. Ist drei Stunden niemand
+  am Tablet (Küche zu, Wochenende), fällt nichts unter 20: sie begrüsst sehr
+  hungrig, aber nicht krank. Krank wird sie erst nach zwölf Stunden unter 15.
+- **Erfolge:** Abzeichen mit einmaliger Münzbelohnung für das, was sich über
+  Wochen ansammelt (Etiketten, Pflege, Spiele), im Blatt „Aufgaben“.
 - **Katzenklo:** etwa alle vier Stunden muss sie; ohne (oder mit vollem) Klo
   liegen Häufchen herum. Putzen bringt Münzen, höchstens 30 am Tag.
-- **Spielen:** Federangel, Leckerli fangen (bis 10 Münzen, einmal pro Stunde),
-  Mäuseloch, Hütchenspiel.
+- **Spielen:** Federangel, Leckerli fangen, Mäuseloch, Hütchenspiel, Laser,
+  Versteckspiel, Memory, Seifenblasen, Nachmachen, Apportieren, Gurkenhüpfer,
+  Leckerli-Drei und -Reise, Angeln. Münzspiele pausieren fünf Minuten.
 - **Laden, Kleiderschrank, Einrichten:** Felle, Zubehör und Möbel mit Vorschau;
   Möbel benutzt sie selbst (Klo, Trinkbrunnen, Kratzbaum, Höhle …).
 - **Tägliches Geschenk** ab 5 Uhr, grösser mit guter Pflege am Vortag und mit

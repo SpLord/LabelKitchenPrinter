@@ -7,13 +7,14 @@ import { MEDIZIN_PREIS, bedarf, schlaeft } from '../cat/tamagotchi.js';
 import { FREUNDSCHAFT_FUETTERN, tagesSchluessel } from '../cat/wachstum.js';
 import { einrichtung } from './einrichtung.js';
 import { KLO, faellig, gang, haeufchenWeg, kloLeeren, lesen as kloLesen, nachholen } from './klo.js';
-import { selbstVersorgung, wirkung } from './verhalten.js';
+import { PORTION, SCHLUCK, WASSER_SCHLUCK, kommtZumFrischen, selbstVersorgung, wirkung } from './verhalten.js';
 import { STANDARD_NAME, putzeName } from './katzenname.js';
 import { abholen, geschenkDa, pflegeLesen, pflegen, selbstheilung } from './geschenk.js';
 import { freigeschaltet, freundschaftHeute, grenzeLesen, neuFreigeschaltet } from './herzen.js';
 import { einsammeln, fundLesen, fundPruefen } from './fundstuecke.js';
 import { tageszeit, wetter } from './tageszeit.js';
 import { abholen as aufgabeAbholenRegel, aufgabenLesen, druckLohn, zaehlen } from './aufgaben.js';
+import { abholen as erfolgAbholenRegel, erfolgeLesen, mitzaehlen, offeneErfolge } from './erfolge.js';
 
 const KEY_NAPF = 'zimmer_napf';
 const KEY_WASSER = 'zimmer_wasser';
@@ -29,6 +30,7 @@ const KEY_FUND = 'zimmer_fund';
 const KEY_BALL = 'zimmer_ball';
 const KEY_AUFGABEN = 'zimmer_aufgaben';
 const KEY_DRUCKMUENZEN = 'zimmer_druckmuenzen';
+const KEY_ERFOLGE = 'zimmer_erfolge';
 
 /* Wohin der Ball nach einem Stupser rollt: irgendwo auf den freien Boden. */
 const ballZiel = () => ({ x: Math.round(220 + Math.random() * 700), y: Math.round(615 + Math.random() * 40) });
@@ -38,6 +40,8 @@ const schreibenText = (key, wert) => {
   try { if (wert === null) localStorage.removeItem(key); else localStorage.setItem(key, wert); } catch { /* gesperrt */ }
 };
 const NACHHOLEN_ALLE = 60_000;
+/* Die Küchenkatze zeigt, dass sie gerade gefressen oder getrunken hat. */
+const versorgt = (art) => window.dispatchEvent(new CustomEvent('katze-versorgt', { detail: { art } }));
 export const NOTRATION = 20;      // so viel kommt kostenlos in den Napf
 export const BILLIGSTES_FUTTER = 3;
 
@@ -110,25 +114,49 @@ export default function useZimmerZustand() {
   const [aufgaben, setAufgaben] = useState(() => aufgabenLesen(lesenText(KEY_AUFGABEN)));
   const aufgabenRef = useRef(aufgaben);
   aufgabenRef.current = aufgaben;
+  // Erfolge (2.16.0): dieselben Zählungen, aber über die ganze Zeit statt je Tag
+  const [erfolge, setErfolge] = useState(() => erfolgeLesen(lesenText(KEY_ERFOLGE)));
+  const erfolgeRef = useRef(erfolge);
+  erfolgeRef.current = erfolge;
+  const erfolgeSetzen = useCallback((neu) => {
+    erfolgeRef.current = neu;
+    setErfolge(neu);
+    schreibenText(KEY_ERFOLGE, JSON.stringify(neu));
+  }, []);
   const zaehle = useCallback((was, n = 1) => {
     if (!(n > 0)) return;
     const neu = zaehlen(aufgabenRef.current, was, n, new Date());
     aufgabenRef.current = neu;
     setAufgaben(neu);
     schreibenText(KEY_AUFGABEN, JSON.stringify(neu));
-  }, []);
+    erfolgeSetzen(mitzaehlen(erfolgeRef.current, was, n));
+  }, [erfolgeSetzen]);
+
+  /*
+    Ist das Zimmer offen, frisst und trinkt die Zimmerkatze dort – mit Weg und
+    Animation. Ist es zu, geschieht es hier sofort (siehe selbstVersorgung).
+  */
+  const raumAktivRef = useRef(false);
 
   // Wasserschale (2.5.0): leert sich beim Trinken, Auffüllen ist kostenlos
   const [wasser, setWasser] = useState(() => lesenZahl(KEY_WASSER, 100));
   useEffect(() => {
     try { localStorage.setItem(KEY_WASSER, String(Math.round(wasser))); } catch { /* gesperrt */ }
   }, [wasser]);
+  const { traenken: trinkenLassen, thirst: durstJetzt } = beduerfnisse;
   const wasserAuffuellen = useCallback(() => {
     if (wasser >= 100) return false;
-    setWasser(100);
     zaehle('wasser');
+    // Frisches Wasser: sie kommt gleich und trinkt (2.16.0), ausser sie hat keinen Durst
+    if (!raumAktivRef.current && kommtZumFrischen(durstJetzt)) {
+      setWasser(100 - WASSER_SCHLUCK);
+      trinkenLassen(SCHLUCK);
+      versorgt('trinken');
+    } else {
+      setWasser(100);
+    }
     return true;
-  }, [wasser, zaehle]);
+  }, [wasser, zaehle, durstJetzt, trinkenLassen]);
 
   // Eigener Name – "Mails" ist der Koch
   const [name, setNameRoh] = useState(() => {
@@ -156,14 +184,16 @@ export default function useZimmerZustand() {
 
   // Pflegepunkte: wer sich heute kümmert, bekommt morgen ein grösseres Geschenk
   const [pflegeStand, setPflegeStand] = useState(() => pflegeLesen(lesenText(KEY_PFLEGE)));
+  const { toben } = beduerfnisse;
   const pflege = useCallback((art) => {
     zaehle(art);   // füttern, putzen, streicheln, spielen zählen auch für die Aufgaben
+    if (art === 'spielen') toben();   // Toben macht durstig (2.16.0)
     setPflegeStand((p) => {
       const neu = pflegen(p, art, new Date());
       schreibenText(KEY_PFLEGE, JSON.stringify(neu));
       return neu;
     });
-  }, [zaehle]);
+  }, [zaehle, toben]);
 
   useEffect(() => {
     try { localStorage.setItem(KEY_NAPF, String(Math.round(napf))); } catch { /* gesperrt */ }
@@ -197,6 +227,16 @@ export default function useZimmerZustand() {
     zaehle('geschenk');
     return r.muenzen;
   }, [abgeholt, pflegeStand, wachstum.herzen, laden.wirkung, setzeMuenzen, zweitesGeschenk, zaehle]);
+
+  /* Erfolg abholen: einmalig. Gepflegte Tage und Herzen kommen aus dem Wachstum. */
+  const erfolgWerte = useMemo(() => ({ tage: wachstum.tage, herzen: wachstum.herzen }), [wachstum.tage, wachstum.herzen]);
+  const erfolgAbholen = useCallback((id) => {
+    const r = erfolgAbholenRegel(erfolgeRef.current, id, erfolgWerte);
+    if (r.lohn <= 0) return 0;
+    erfolgeSetzen(r.stand);
+    setzeMuenzen((c) => c + r.lohn);
+    return r.lohn;
+  }, [erfolgWerte, erfolgeSetzen, setzeMuenzen]);
 
   /* Aufgabe abholen: Lohn gutschreiben, nur einmal je Tag. */
   const aufgabeAbholen = useCallback((id) => {
@@ -344,27 +384,33 @@ export default function useZimmerZustand() {
     Zimmer offen, macht das weiter die Zimmerkatze mit Weg und Animation –
     sonst frässe sie doppelt.
   */
-  const raumAktivRef = useRef(false);
   useEffect(() => {
     if (raumAktivRef.current) return;
     const art = selbstVersorgung(lageRef.current);
     if (!art) return;
     anwendenRef.current(art);
-    window.dispatchEvent(new CustomEvent('katze-versorgt', { detail: { art } }));
+    versorgt(art);
   }, [jetzt]);
 
   /* Futter in den Napf – kostet Münzen, nie über voll hinaus. */
   // extra (2.14.0): Besonderes wirkt sofort – Milch löscht Durst, Fisch macht froh
+  const hungerJetzt = beduerfnisse.hunger;
   const napfFuellen = useCallback((menge, preis, extra = {}) => {
     if (muenzen.stand < preis || napf >= 100) return false;
     muenzen.setStand((c) => c - preis);
-    setNapf((v) => Math.min(100, v + menge));
+    const voll = Math.min(100, napf + menge);
+    // Frisches Futter: sie kommt gleich und frisst eine Portion (2.16.0), ausser
+    // sie ist pappsatt. Im offenen Zimmer läuft die Zimmerkatze selbst hin.
+    const happen = !raumAktivRef.current && kommtZumFrischen(hungerJetzt)
+      ? Math.max(0, Math.min(voll, PORTION, 100 - hungerJetzt)) : 0;
+    setNapf(voll - happen);
+    if (happen > 0) { fuettern(happen); versorgt('fressen'); }
     if (extra.durst) traenken(extra.durst);
     if (extra.laune) erfreuen(extra.laune);
     naeher('fuettern', FREUNDSCHAFT_FUETTERN);
     pflege('fuettern');
     return true;
-  }, [muenzen, napf, naeher, pflege, traenken, erfreuen]);
+  }, [muenzen, napf, naeher, pflege, traenken, erfreuen, fuettern, hungerJetzt]);
 
   /*
     Keine Sackgasse: Wer keine Münzen fürs billigste Futter hat, bekommt einmal
@@ -426,6 +472,10 @@ export default function useZimmerZustand() {
     aufgaben,
     zaehle,
     aufgabeAbholen,
+    erfolge,
+    erfolgWerte,
+    erfolgAbholen,
+    erfolgeOffen: offeneErfolge(erfolge, erfolgWerte),
     druckHeute,
     ball,
     nacht: schlaeft(new Date(jetzt)),

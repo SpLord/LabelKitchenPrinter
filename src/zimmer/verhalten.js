@@ -14,6 +14,11 @@
 */
 
 export const SCHWELLE = 40;
+// Seit 2.16.0: steht etwas da, frisst und trinkt sie schon bei Appetit – wie
+// eine echte Katze in kleinen Portionen. Gebettelt wird weiter erst ab SCHWELLE.
+export const APPETIT = 60;
+// Frisch Hingestelltes lässt sie nur stehen, wenn sie pappsatt ist
+export const FRISCH = 85;
 export const PORTION = 35;          // so viel frisst sie höchstens auf einmal
 export const SCHLUCK = 30;          // so viel Durst stillt ein Gang zum Wasser
 export const WASSER_SCHLUCK = 25;   // so viel leert ein Gang die Wasserschale (2.5.0)
@@ -69,14 +74,17 @@ const gewichtet = (liste, zufall) => {
   Uhrzeit – useZimmerZustand nutzt das, damit sie auch bei geschlossenem
   Zimmer aus Napf und Schale versorgt wird.
 */
+const wasserDa = (lage) => (lage.moebel ?? new Set()).has('trinkbrunnen') || (lage.wasser ?? 100) > 0;
+
 export function selbstVersorgung(lage) {
   const { hunger = 100, durst = 100, napf = 0 } = lage;
-  const moebel = lage.moebel ?? new Set();
-  const wasserDa = moebel.has('trinkbrunnen') || (lage.wasser ?? 100) > 0;
-  if (durst < SCHWELLE && wasserDa) return 'trinken';
-  if (hunger < SCHWELLE && napf > 0) return 'fressen';
+  if (durst < APPETIT && wasserDa(lage)) return 'trinken';
+  if (hunger < APPETIT && napf > 0) return 'fressen';
   return null;
 }
+
+/* Frisch hingestellt (Futter oder Wasser): kommt sie gleich? Nur pappsatt nicht. */
+export const kommtZumFrischen = (wert) => Number.isFinite(wert) && wert < FRISCH;
 
 /*
   lage: { hunger, durst, krank, nacht, napf, mussMal, kloPlatz, moebel: Set<string> }
@@ -86,32 +94,31 @@ export function selbstVersorgung(lage) {
   Gedankenblase zeigt (oder null).
 */
 export function naechsteTaetigkeit(lage, zufall = Math.random) {
-  const { hunger = 100, durst = 100, krank = false, nacht = false, napf = 0 } = lage;
+  const { hunger = 100, durst = 100, krank = false, nacht = false } = lage;
   const moebel = lage.moebel ?? new Set();
+
+  // Was sie gerade zu sich nehmen würde – Durst vor Hunger, nur wenn etwas da ist
+  const muss = selbstVersorgung(lage);
+  const dringend = (muss === 'trinken' && durst < SCHWELLE) || (muss === 'fressen' && hunger < SCHWELLE);
+  const trinken = { art: 'trinken', ort: ORTE.wasser, dauer: 6_000, blase: durst < SCHWELLE ? 'durst' : null };
+  const fressen = { art: 'fressen', ort: ORTE.napf, dauer: 7_000, blase: hunger < SCHWELLE ? 'hunger' : null };
 
   if (krank) {
     // Auch krank trinkt und frisst sie, sonst kann sie nie von selbst gesund werden
-    const muss = selbstVersorgung(lage);
-    if (muss === 'trinken') return { art: 'trinken', ort: ORTE.wasser, dauer: 6_000, blase: 'krank' };
-    if (muss === 'fressen') return { art: 'fressen', ort: ORTE.napf, dauer: 7_000, blase: 'krank' };
+    if (muss === 'trinken') return { ...trinken, blase: 'krank' };
+    if (muss === 'fressen') return { ...fressen, blase: 'krank' };
     return { art: 'liegen', ort: ORTE.liegen, dauer: 20_000, blase: 'krank' };
   }
   if (nacht) {
+    // Für einen Happen steht sie nachts nicht auf – bei echtem Hunger oder Durst schon
+    if (dringend) return muss === 'trinken' ? trinken : fressen;
     return { art: 'schlafen', ort: moebel.has('kuschelhoehle') ? ORTE.hoehle : ORTE.liegen, dauer: 60_000, blase: null };
   }
-  if (durst < SCHWELLE) {
-    // Leere Schale: sie setzt sich davor und wartet – der Hinweis zum Auffüllen
-    const wasserDa = moebel.has('trinkbrunnen') || (lage.wasser ?? 100) > 0;
-    return wasserDa
-      ? { art: 'trinken', ort: ORTE.wasser, dauer: 6_000, blase: 'durst' }
-      : { art: 'wasserLeer', ort: ORTE.wasser, dauer: 12_000, blase: 'durst' };
-  }
-  if (hunger < SCHWELLE) {
-    // Leerer Napf: sie setzt sich davor und wartet – das ist der Hinweis
-    return napf > 0
-      ? { art: 'fressen', ort: ORTE.napf, dauer: 7_000, blase: 'hunger' }
-      : { art: 'betteln', ort: ORTE.napf, dauer: 15_000, blase: 'hunger' };
-  }
+  if (muss === 'trinken') return trinken;
+  if (muss === 'fressen') return fressen;
+  // Nichts da und es drängt: sie setzt sich davor und wartet – das ist der Hinweis
+  if (durst < SCHWELLE) return { art: 'wasserLeer', ort: ORTE.wasser, dauer: 12_000, blase: 'durst' };
+  if (hunger < SCHWELLE) return { art: 'betteln', ort: ORTE.napf, dauer: 15_000, blase: 'hunger' };
   if (lage.mussMal) {
     return lage.kloPlatz
       ? { art: 'klo', ort: ORTE.klo, dauer: 4_000, blase: null }

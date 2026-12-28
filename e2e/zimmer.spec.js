@@ -596,7 +596,8 @@ test('Futternapf antippen öffnet Füttern', async ({ page }) => {
 });
 
 test('Küchenkatze: bei halbleerer Schale bietet sie auch Wasser an', async ({ page }) => {
-  await oeffnen(page, '/', { zimmer_wasser: 50 });
+  // Ohne Durst (95) bleibt das frische Wasser stehen – sonst tränke sie gleich (2.16.0)
+  await oeffnen(page, '/', { zimmer_wasser: 50, cat_thirst: 95 });
   await page.locator('.kuechen-katze').dispatchEvent('click');
   await page.getByRole('group', { name: /was tun/ }).getByRole('button', { name: 'Wasser' }).dispatchEvent('click');
   await expect(page.locator('.kuechen-katze-spruch')).toContainText('Frisches Wasser');
@@ -608,12 +609,14 @@ test('Hauptseite: hungrig und durstig versorgt sie sich ohne Zimmer aus Napf und
   await page.clock.install();
   await oeffnen(page, '/', { cat_hunger: 20, cat_thirst: 20, zimmer_napf: 50, zimmer_wasser: 100 });
   const wert = (k) => page.evaluate((key) => Number(localStorage.getItem(key)), k);
-  // Durst geht vor; spätestens im nächsten Minutentakt frisst sie auch
+  // Durst geht vor. Seit 2.16.0 in Portionen, bis der Appetit gestillt ist:
+  // zweimal trinken (20 → 80), zweimal fressen (20 → 70, dann ist der Napf leer)
   await expect.poll(() => wert('cat_thirst')).toBeGreaterThan(45);
-  expect(await wert('zimmer_wasser')).toBe(75);
-  await page.clock.runFor(61_000);
-  await expect.poll(() => wert('cat_hunger')).toBeGreaterThan(45);
-  expect(await wert('zimmer_napf')).toBe(15);
+  for (let i = 0; i < 5; i += 1) await page.clock.runFor(61_000);
+  await expect.poll(() => wert('cat_thirst')).toBeGreaterThan(75);
+  expect(await wert('zimmer_wasser')).toBe(50);
+  await expect.poll(() => wert('cat_hunger')).toBeGreaterThan(65);
+  expect(await wert('zimmer_napf')).toBe(0);
 });
 
 test('Küchenkatze: kranke Katze bekommt Medizin direkt im Menü', async ({ page }) => {
@@ -1126,4 +1129,79 @@ test('Aufgaben: Thunfisch zählt für "Etwas Besonderes servieren"', async ({ pa
   await page.locator('.zimmer-karte', { hasText: 'Thunfisch' }).locator('.zimmer-preis').click();
   const stand = await page.evaluate(() => JSON.parse(localStorage.getItem('zimmer_aufgaben')));
   expect(stand.zaehler.besonders).toBe(1);
+});
+
+/* ── 2.16.0: Hunger wie bei einer echten Katze, Erfolge ───────────────── */
+const speicher = (page, k) => page.evaluate((key) => Number(localStorage.getItem(key)), k);
+
+test('Küche: frisch gefüttert frisst sie sofort – der Hunger geht gleich zurück', async ({ page }) => {
+  await oeffnen(page, '/', { cat_hunger: 60, zimmer_napf: 0 });
+  await page.locator('.kuechen-katze').dispatchEvent('click');
+  await page.getByRole('group', { name: /was tun/ }).getByRole('button', { name: /Füttern/ }).dispatchEvent('click');
+  // 20 in den Napf, sie frisst alles davon
+  await expect.poll(() => speicher(page, 'cat_hunger')).toBeGreaterThan(78);
+  expect(await speicher(page, 'zimmer_napf')).toBe(0);
+});
+
+test('Küche: pappsatt lässt sie das Futter stehen', async ({ page }) => {
+  await oeffnen(page, '/', { cat_hunger: 95, zimmer_napf: 0 });
+  await page.locator('.kuechen-katze').dispatchEvent('click');
+  await page.getByRole('group', { name: /was tun/ }).getByRole('button', { name: /Füttern/ }).dispatchEvent('click');
+  await expect.poll(() => speicher(page, 'zimmer_napf')).toBe(20);
+  expect(await speicher(page, 'cat_hunger')).toBeLessThan(96);
+});
+
+test('Küche: frisches Wasser trinkt sie gleich', async ({ page }) => {
+  await oeffnen(page, '/', { cat_thirst: 65, zimmer_wasser: 50 });
+  await page.locator('.kuechen-katze').dispatchEvent('click');
+  await page.getByRole('group', { name: /was tun/ }).getByRole('button', { name: 'Wasser' }).dispatchEvent('click');
+  await expect.poll(() => speicher(page, 'cat_thirst')).toBeGreaterThan(90);
+  expect(await speicher(page, 'zimmer_wasser')).toBe(75);
+});
+
+test('Küchenkarte zeigt Hunger und Durst als Füllstände', async ({ page }) => {
+  await oeffnen(page, '/', { cat_hunger: 70, cat_thirst: 30, zimmer_wasser: 0 });
+  const hoehe = (art) => page.locator(`.kuechen-karte-balken .${art} i`).evaluate((e) => parseInt(e.style.height, 10));
+  expect(await hoehe('hunger')).toBeGreaterThan(67);
+  expect(await hoehe('hunger')).toBeLessThanOrEqual(70);
+  expect(await hoehe('durst')).toBeLessThanOrEqual(30);
+  await expect(page.locator('.kuechen-karte-balken .durst')).toHaveClass(/knapp/);
+  await expect(page.locator('.kuechen-karte-balken .hunger')).not.toHaveClass(/knapp/);
+});
+
+test('Toben macht durstig: nach einem Spiel ist der Durst grösser', async ({ page }) => {
+  await spielenOeffnen(page, { cat_thirst: 90, cat_hunger: 90 });
+  await page.locator('.zimmer-karte', { hasText: 'Federangel' }).locator('.zimmer-preis').click();
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await expect.poll(() => speicher(page, 'cat_thirst')).toBeLessThan(86.5);
+  expect(await speicher(page, 'cat_thirst')).toBeGreaterThan(85);
+  expect(await speicher(page, 'cat_hunger')).toBeLessThan(88.5);
+});
+
+test('Erfolge: Erreichtes lässt sich einmal abholen, die Zahl steht am Knopf', async ({ page }) => {
+  await zimmerAuf(page, {
+    zimmer_geschenk: schichtTag(0),
+    zimmer_erfolge: JSON.stringify({ zahlen: { drucken: 100, fuettern: 4 }, abgeholt: [] }),
+  });
+  const knopf = page.getByRole('button', { name: /Aufgaben für heute/ });
+  await expect(knopf).toContainText('1');
+  await knopf.click();
+  await page.getByRole('tab', { name: /Erfolge/ }).click();
+  const erste = page.locator('[data-erfolg]').first();
+  await expect(erste).toHaveAttribute('data-erfolg', 'drucken100');
+  await expect(page.locator('.zimmer-statistik')).toContainText('100 Etiketten');
+  await erste.getByRole('button', { name: /abholen/ }).click();
+  await expect(page.locator('.zimmer-geld')).toContainText('520');
+  await expect(page.locator('[data-erfolg="drucken100"]')).toContainText('geschafft');
+  // Noch nicht Erreichtes ist gesperrt und zeigt den Stand
+  const napf = page.locator('[data-erfolg="fuettern10"]');
+  await expect(napf).toContainText('4 / 10');
+  await expect(napf.getByRole('button', { name: /abholen/ })).toBeDisabled();
+});
+
+test('Erfolge zählen mit: ein gedrucktes Etikett landet in der Gesamtzahl', async ({ page }) => {
+  await oeffnen(page, '/', { zimmer_geschenk: schichtTag(0) });
+  await page.getByRole('button', { name: /^Steak/ }).first().click();
+  await warteAufDrucke(page, 1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('zimmer_erfolge') ?? '{}').zahlen?.drucken)).toBe(1);
 });
