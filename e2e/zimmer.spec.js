@@ -238,10 +238,8 @@ test('Leckerli fangen: gefangene Leckerlis werden zu Münzen', async ({ page }) 
   for (let t = 0; t < 40 && (await page.locator('.zimmer-ergebnis').count()) === 0; t += 1) {
     const x = await page.evaluate(() => {
       // Gurken nicht fangen (2.17.0): die ziehen einen Punkt ab
-      const g = [...document.querySelectorAll('.zimmer-leckerli.faellt')].filter((e) => e.parentElement.dataset.art !== 'gurke')
-        .map((e) => e.parentElement.getAttribute('transform'));
-      const m = g.length ? /translate\(([\d.]+)/.exec(g[0]) : null;
-      return m ? Number(m[1]) : null;
+      const g = [...document.querySelectorAll('.zimmer-leckerli.faellt')].filter((e) => e.parentElement.dataset.art !== 'gurke');
+      return g.length ? Number(g[0].parentElement.dataset.x) : null;
     });
     if (x !== null) await page.mouse.move(flaeche.x + (x / 1024) * flaeche.width, flaeche.y + flaeche.height * 0.8);
     await page.clock.runFor(1000);

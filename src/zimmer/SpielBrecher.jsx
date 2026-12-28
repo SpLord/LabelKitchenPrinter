@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import KatzePose from './KatzePose.jsx';
 import Bestenliste from './Bestenliste.jsx';
 import useTakt from './useTakt.js';
@@ -8,10 +8,14 @@ import { BRECHER, brecherLohn, brecherLos, brecherSchritt, brecherStart } from '
 
 const K = { stroke: '#2f2a26', strokeWidth: 4, strokeLinejoin: 'round', strokeLinecap: 'round' };
 const F = BRECHER.feld;
-const S = BRECHER.schlaeger;
 const W = 1600;   // Hintergrund reicht über die Szene hinaus (breite Bildschirme)
 
-const Stein = ({ k }) => {
+/*
+  memo: ein Karton ändert sich nur, wenn er getroffen wird – die Regeln geben
+  dann ein neues Objekt zurück, alle anderen bleiben dieselben. So baut React
+  nicht in jedem Bild dreissig Kartons neu.
+*/
+const Stein = memo(function Stein({ k }) {
   const x = -k.b / 2;
   const y = -k.h / 2;
   if (k.art === 'kiste') {
@@ -32,7 +36,7 @@ const Stein = ({ k }) => {
         : <rect x="-8" y={y} width="16" height={k.h} fill="#f5deb3" strokeWidth="2.5" />}
     </g>
   );
-};
+});
 
 const Extra = ({ art }) => (art === 'leben'
   ? <g {...K} strokeWidth="3"><circle r="20" fill="#fff" /><path d="M0 -4 C-5 -13 -17 -9 -13 1 C-10 8 0 13 0 13 C0 13 10 8 13 1 C17 -9 5 -13 0 -4 Z" fill="#ef4444" /></g>
@@ -91,10 +95,6 @@ export default function SpielBrecher({ fell, zubehoer, onEnde }) {
           <g key={k.id} transform={`translate(${k.x} ${k.y})`} data-stein={k.art}><Stein k={k} /></g>
         ))}
 
-        {s.extras.map((e) => (
-          <g key={e.id} transform={`translate(${e.x} ${e.y})`} data-extra={e.art}><g className="zimmer-brecher-extra"><Extra art={e.art} /></g></g>
-        ))}
-
         {/* Funken und Punkte an der Stelle des letzten Treffers */}
         {s.treffer.map((t) => (
           <g key={t.id}>
@@ -102,21 +102,6 @@ export default function SpielBrecher({ fell, zubehoer, onEnde }) {
             {t.punkte > 0 && <Aufsteiger x={t.x} y={t.y} text={`+${t.punkte}`} groesse={30} />}
           </g>
         ))}
-
-        {/* Das Kissen */}
-        <g transform={`translate(${s.schlaeger.x} ${S.y})`} {...K} data-schlaeger={Math.round(s.schlaeger.x)}>
-          <rect x={-s.schlaeger.b / 2} y="0" width={s.schlaeger.b} height={S.h} rx="11" fill={s.breitRest > 0 ? '#60a5fa' : '#f472b6'}
-                className={s.breitRest > 0 && s.breitRest < 3 ? 'zimmer-brecher-blinkt' : ''} />
-          <path d={`M${-s.schlaeger.b / 2 + 16} ${S.h / 2} h${s.schlaeger.b - 32}`} stroke="#fff" strokeWidth="3" opacity="0.7" />
-        </g>
-
-        {/* Das Wollknäuel */}
-        <g transform={`translate(${s.ball.x} ${s.ball.y})`} data-ball={Math.round(s.ball.x)}>
-          <g className={s.klebt ? '' : 'zimmer-brecher-knaeuel'} {...K} strokeWidth="3">
-            <circle r={BRECHER.ball.r} fill="#c084fc" />
-            <path d="M-11 -4 q11 7 22 0 M-10 5 q10 -7 20 0" fill="none" stroke="#6b21a8" strokeWidth="2" />
-          </g>
-        </g>
 
         {/* Die Katze schaut vom Rand aus zu */}
         <g transform={`translate(${F.links - 62} 690) scale(-1 1) translate(-50 -94)`}>
@@ -128,6 +113,26 @@ export default function SpielBrecher({ fell, zubehoer, onEnde }) {
         {s.klebt && !s.vorbei && <Hinweis y={470} breite={580} text={s.level > 1 ? `Level ${s.level} – loslassen!` : 'Kissen führen, loslassen!'} />}
         {s.vorbei && !abschluss && <Hinweis y={470} breite={440} farbe="#fde047" text="Knäuel weg!" />}
       </svg>
+      {/* Was sich in jedem Bild bewegt, liegt als eigene Ebene über dem Feld (2.18.0):
+          so wird es nur verschoben, und die Kartons darunter werden nicht neu gemalt */}
+      {s.extras.map((e) => (
+        <div key={e.id} className="brecher-extra" data-extra={e.art} aria-hidden="true"
+             style={{ transform: `translate3d(calc(${e.x} * var(--e)), calc(${e.y} * var(--e)), 0)` }}>
+          <svg viewBox="-24 -24 48 48"><Extra art={e.art} /></svg>
+        </div>
+      ))}
+      <div className={`brecher-kissen ${s.breitRest > 0 ? 'breit' : ''} ${s.breitRest > 0 && s.breitRest < 3 ? 'blinkt' : ''}`}
+           data-schlaeger={Math.round(s.schlaeger.x)} aria-hidden="true"
+           style={{ width: `calc(${s.schlaeger.b} * var(--e))`, transform: `translate3d(calc(${s.schlaeger.x - s.schlaeger.b / 2} * var(--e)), 0, 0)` }} />
+      <div className="brecher-ball" data-ball={Math.round(s.ball.x)} aria-hidden="true"
+           style={{ transform: `translate3d(calc(${s.ball.x} * var(--e)), calc(${s.ball.y} * var(--e)), 0)` }}>
+        <svg viewBox="-16 -16 32 32" className={s.klebt ? '' : 'dreht'}>
+          <g {...K} strokeWidth="3">
+            <circle r={BRECHER.ball.r} fill="#c084fc" />
+            <path d="M-11 -4 q11 7 22 0 M-10 5 q10 -7 20 0" fill="none" stroke="#6b21a8" strokeWidth="2" />
+          </g>
+        </svg>
+      </div>
       {abschluss && (
         <div className="zimmer-spiel-schluss" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
           <Bestenliste spiel="brecher" wert={abschluss.punkte} einheit="Punkte" titel="Vorbei!"

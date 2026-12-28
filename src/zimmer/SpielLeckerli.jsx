@@ -85,31 +85,39 @@ export default function SpielLeckerli({ onEnde }) {
 
   const strecke = LECKERLI.napfHoehe - LECKERLI.start;
   return (
-    <div className="zimmer-spiel" ref={flaecheRef} onPointerMove={bewegen} onPointerDown={(e) => { festhalten(e); bewegen(e); }}
+    <div className="zimmer-spiel zimmer-spiel-leckerli" ref={flaecheRef} onPointerMove={bewegen} onPointerDown={(e) => { festhalten(e); bewegen(e); }}
          role="application" aria-label="Leckerli fangen – den Napf mit dem Finger verschieben">
-      <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg" aria-hidden="true">
-        {fallend.map((l) => (
-          <g key={l.id} transform={`translate(${l.x} ${LECKERLI.start})`} data-art={l.art}>
-            <g className={`zimmer-leckerli ${l.status}`}
-               style={{ '--strecke': `${strecke}px`, animationDuration: `${l.fallzeit}ms` }}>
-              <Leckerli art={l.art} />
-            </g>
-          </g>
-        ))}
-        {/* Der Napf folgt dem Finger */}
-        <g transform={`translate(${napfX} ${LECKERLI.napfHoehe + 26})`} {...K} strokeWidth="5">
-          <g key={ruck} className={ruck > 0 ? 'zimmer-napf-ruck' : ''}>
+      {/* Jedes fallende Teil ist eine eigene Ebene (2.18.0): das Fallen läuft dann im
+          Grafikchip, und das Zimmer darunter wird nicht in jedem Bild neu gemalt */}
+      {fallend.map((l) => (
+        <div key={l.id} className="leckerli-teil" data-art={l.art} data-x={l.x} aria-hidden="true"
+             style={{ left: `calc(${l.x} * var(--e))`, top: `calc(${LECKERLI.start} * var(--e))` }}>
+          <div className={`zimmer-leckerli ${l.status}`}
+               style={{ '--strecke': `calc(${strecke} * var(--e))`, animationDuration: `${l.fallzeit}ms` }}>
+            <svg viewBox="-36 -36 72 72"><Leckerli art={l.art} /></svg>
+          </div>
+        </div>
+      ))}
+      {/* Der Napf folgt dem Finger */}
+      <div className="leckerli-napf" aria-hidden="true"
+           style={{ top: `calc(${LECKERLI.napfHoehe + 26} * var(--e))`, transform: `translate3d(calc(${napfX} * var(--e)), 0, 0)` }}>
+        <svg viewBox="-70 -44 140 60">
+          <g key={ruck} className={ruck > 0 ? 'zimmer-napf-ruck' : ''} {...K} strokeWidth="5">
             {/* Golden statt rot: sonst sähe es aus wie ein zweiter Futternapf */}
             <path d="M-58 -26 h116 l-10 34 h-96 Z" fill="#fbbf24" />
             <ellipse cx="0" cy="-26" rx="58" ry="10" fill="#b45309" strokeWidth="4" />
             <path d="M-30 -6 h60" stroke="#fde68a" strokeWidth="5" />
           </g>
-        </g>
-        {/* Funken beim Fang, golden etwas grösser */}
-        {pops.filter((p) => p.art !== 'gurke').map((p) => (
-          <Funken key={p.id} x={p.x} y={LECKERLI.napfHoehe} groesse={p.art === 'gold' ? 1.4 : 0.8} />
-        ))}
-      </svg>
+        </svg>
+      </div>
+      {/* Funken beim Fang, golden etwas grösser – nur dann liegt überhaupt eine Grafik darüber */}
+      {pops.some((p) => p.art !== 'gurke') && (
+        <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg" aria-hidden="true" pointerEvents="none">
+          {pops.filter((p) => p.art !== 'gurke').map((p) => (
+            <Funken key={p.id} x={p.x} y={LECKERLI.napfHoehe} groesse={p.art === 'gold' ? 1.4 : 0.8} />
+          ))}
+        </svg>
+      )}
       {pops.map((p) => (
         <span key={p.id} className={`zimmer-spiel-plus ${p.art === 'gurke' ? 'minus' : ''}`} style={{ left: `${p.x / 10.24}%` }}>{p.text}</span>
       ))}

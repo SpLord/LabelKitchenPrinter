@@ -55,6 +55,10 @@ const KEY_DREIER = 'zimmer_dreier_zuletzt';
 const KEY_ANGELN = 'zimmer_angeln_zuletzt';
 const KEY_TURM = 'zimmer_turm_zuletzt';             // 2.17.0
 const KEY_BRECHER = 'zimmer_brecher_zuletzt';
+// Spiele, die ihre eigene Szene malen – das Zimmer darunter wird dann nicht gezeichnet
+const EIGENE_SZENE = ['huepfer', 'angeln', 'turm', 'brecher'];
+// Spiele über dem Zimmer, bei denen die Zimmerkatze nicht mitspielt: das Zimmer steht dann still
+const SZENE_RUHT = ['leckerli', 'memory', 'dreier', 'reise', 'huetchen'];
 const zuletzt = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const merken = (key) => { try { localStorage.setItem(key, String(Date.now())); } catch { /* gesperrt */ } };
 import useKatzeImZimmer from './useKatzeImZimmer.js';
@@ -370,6 +374,11 @@ export default function Zimmer({ zustand, onZu }) {
     raumAktivRef.current = true;
     return () => { raumAktivRef.current = false; };
   }, [raumAktivRef]);
+  // Solange das Zimmer offen ist, muss die Küchenseite darunter nicht gemalt werden (zimmer.css)
+  useEffect(() => {
+    document.documentElement.classList.add('zimmer-offen');
+    return () => document.documentElement.classList.remove('zimmer-offen');
+  }, []);
   const [bereich, setBereich] = useState(null);
   const [herzchen, setHerzchen] = useState(0);
   const [spiel, setSpiel] = useState(null);       // 'feder' | 'leckerli' | null
@@ -754,7 +763,7 @@ export default function Zimmer({ zustand, onZu }) {
   const zumAbholen = offeneBelohnungen(zustand.aufgaben) + zustand.erfolgeOffen;
 
   return (
-    <div className={`zimmer ${['versteck', 'huepfer', 'angeln', 'turm', 'brecher'].includes(spiel) ? 'katze-versteckt' : ''}`} role="dialog" aria-label="Katzenzimmer">
+    <div className={`zimmer ${['versteck', 'huepfer', 'angeln', 'turm', 'brecher'].includes(spiel) ? 'katze-versteckt' : ''} ${EIGENE_SZENE.includes(spiel) ? 'eigene-szene' : ''} ${SZENE_RUHT.includes(spiel) ? 'szene-ruht' : ''}`} role="dialog" aria-label="Katzenzimmer">
       <div className="zimmer-buehne">
         <Szene moebel={zustand.moebel} frei={zustand.frei} napf={zustand.napf} katze={katze}
                klo={zustand.klo} kloVoll={zustand.klo >= KLO.kapazitaet} haeufchen={zustand.haeufchen}

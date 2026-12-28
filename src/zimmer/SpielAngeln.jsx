@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import CatVariant from '../cat/CatVariant.jsx';
 import useTakt from './useTakt.js';
 import { ANGELN, FISCHE, angelLohn, angelSchritt, angelStart, spitze } from './angeln.js';
@@ -36,6 +36,53 @@ const Haken = () => (
     <path d="M-12 18 l-3 -6" strokeWidth="3" />
   </g>
 );
+
+/*
+  Was sich nie bewegt – Himmel, Ufer, Teich, Steg – als eigene Ebene (2.18.0).
+  Vorher lag alles in einer Grafik, und jeder Fisch, der sich bewegte, liess
+  den Browser die ganze Szene neu malen.
+*/
+const Kulisse = memo(function Kulisse() {
+  return (
+    <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg angel-ebene" overflow="visible" aria-hidden="true">
+      <rect x={-W} y={-W} width={1024 + 2 * W} height={W + 300} fill="#bae6fd" />
+      <path d={`M${-W} 250 Q200 170 420 230 T900 210 T${1024 + W} 240 V300 H${-W} Z`} fill="#86efac" {...K} strokeWidth="4" />
+      <rect x={-W} y={WS.oben - 10} width={1024 + 2 * W} height={W + 768} fill="#38bdf8" />
+      <rect x={-W} y={WS.oben + 160} width={1024 + 2 * W} height={W + 768} fill="#0ea5e9" opacity="0.55" />
+      <rect x={-W} y={WS.oben + 330} width={1024 + 2 * W} height={W + 768} fill="#0369a1" opacity="0.45" />
+      {/* Steg */}
+      <g {...K} strokeWidth="5">
+        <rect x="380" y="140" width="264" height="26" rx="5" fill="#a16207" />
+        <path d="M410 166 V320 M614 166 V320" strokeWidth="10" stroke="#78350f" />
+      </g>
+      <path d={`M470 110 Q500 60 ${U.x} ${U.y - 40}`} fill="none" stroke="#78350f" strokeWidth="6" strokeLinecap="round" />
+    </svg>
+  );
+});
+
+/* Wellen und Seegras wiegen sich – eigene Ebene, damit nur sie neu gemalt werden. */
+const Wasserleben = memo(function Wasserleben() {
+  return (
+    <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg angel-ebene" overflow="visible" aria-hidden="true">
+      <g className="zimmer-wellen" fill="none" stroke="#e0f2fe" strokeWidth="4" strokeLinecap="round">
+        {[-200, 100, 400, 700, 1000].map((x) => <path key={x} d={`M${x} ${WS.oben + 6} q20 -10 40 0 q20 10 40 0`} />)}
+      </g>
+      <g fill="#15803d" opacity="0.7">
+        {[90, 230, 420, 610, 800, 950].map((x, i) => <path key={x} className="zimmer-gras" style={{ animationDelay: `${-i * 0.5}s` }} d={`M${x} 770 q-14 -50 4 -90 q-4 50 10 90 Z`} />)}
+      </g>
+    </svg>
+  );
+});
+
+/* Die Katze auf dem Steg: rendert nur neu, wenn sie von "wartet" zu "zieht" wechselt. */
+const Anglerin = memo(function Anglerin({ fell, zieht }) {
+  return (
+    <svg className="angel-katze" viewBox="0 0 200 200" overflow="visible" aria-hidden="true">
+      <CatVariant index={fell} active={zieht} zubehoer={KEIN_ZUBEHOER} />
+    </svg>
+  );
+});
+const KEIN_ZUBEHOER = {};
 
 /*
   Angeln (2.12.0): Sie sitzt auf dem Steg und hält die Angel; der Haken
@@ -84,36 +131,17 @@ export default function SpielAngeln({ fell, onEnde }) {
   return (
     <div className="zimmer-spiel zimmer-spiel-angeln" onPointerDown={() => { wurfRef.current = true; }}
          role="application" aria-label="Angeln – tippen wirft den Haken" data-angel={s.zustand}>
-      <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg" overflow="visible" aria-hidden="true">
-        {/* Himmel, Ufer, Teich */}
-        <rect x={-W} y={-W} width={1024 + 2 * W} height={W + 300} fill="#bae6fd" />
-        <path d={`M${-W} 250 Q200 170 420 230 T900 210 T${1024 + W} 240 V300 H${-W} Z`} fill="#86efac" {...K} strokeWidth="4" />
-        <rect x={-W} y={WS.oben - 10} width={1024 + 2 * W} height={W + 768} fill="#38bdf8" />
-        <rect x={-W} y={WS.oben + 160} width={1024 + 2 * W} height={W + 768} fill="#0ea5e9" opacity="0.55" />
-        <rect x={-W} y={WS.oben + 330} width={1024 + 2 * W} height={W + 768} fill="#0369a1" opacity="0.45" />
-        <g className="zimmer-wellen" fill="none" stroke="#e0f2fe" strokeWidth="4" strokeLinecap="round">
-          {[-200, 100, 400, 700, 1000].map((x) => <path key={x} d={`M${x} ${WS.oben + 6} q20 -10 40 0 q20 10 40 0`} />)}
-        </g>
-        {/* Seegras am Grund */}
-        <g fill="#15803d" opacity="0.7">
-          {[90, 230, 420, 610, 800, 950].map((x, i) => <path key={x} className="zimmer-gras" style={{ animationDelay: `${-i * 0.5}s` }} d={`M${x} 770 q-14 -50 4 -90 q-4 50 10 90 Z`} />)}
-        </g>
-
+      <Kulisse />
+      <Wasserleben />
+      <Anglerin fell={fell} zieht={s.zustand !== 'pendelt'} />
+      {/* Nur was sich bewegt: Fische, Schnur, Haken */}
+      <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg angel-ebene" overflow="visible" aria-hidden="true">
         {s.fische.map((f) => (
           <g key={f.id} transform={`translate(${f.x} ${f.y}) scale(${f.vx > 0 ? -1 : 1} 1)`} data-fisch={f.art}>
             <Fisch art={f.art} />
           </g>
         ))}
 
-        {/* Steg mit Katze und Angel */}
-        <g {...K} strokeWidth="5">
-          <rect x="380" y="140" width="264" height="26" rx="5" fill="#a16207" />
-          <path d="M410 166 V320 M614 166 V320" strokeWidth="10" stroke="#78350f" />
-        </g>
-        <svg x="408" y="34" width="120" height="120" viewBox="0 0 200 200" overflow="visible">
-          <CatVariant index={fell} active={s.zustand !== 'pendelt'} zubehoer={{}} />
-        </svg>
-        <path d={`M470 110 Q500 60 ${U.x} ${U.y - 40}`} fill="none" stroke="#78350f" strokeWidth="6" strokeLinecap="round" />
         <line x1={U.x} y1={U.y - 40} x2={p.x} y2={p.y} stroke="#f8fafc" strokeWidth="2.5" />
         <g transform={`translate(${p.x} ${p.y}) rotate(${-s.winkel})`} data-haken="">
           <Haken />

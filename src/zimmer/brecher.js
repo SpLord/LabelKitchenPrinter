@@ -81,7 +81,13 @@ export function brecherLos(s) {
 }
 
 const klemmen = (v, min, max) => Math.max(min, Math.min(max, v));
-const UNTERSCHRITT = 1 / 240;
+/*
+  Das Knäuel bewegt sich je Unterschritt höchstens so weit (Szenenpunkte) – klein
+  genug, dass es weder durch einen Karton (34 hoch) noch durchs Kissen schlüpft.
+  Bis 2.17.0 waren es feste 1/240 s: bei normalem Tempo viermal so viele
+  Schritte wie nötig, und das Spiel ruckelte auf dem Tablet.
+*/
+const SCHRITTWEITE = 8;
 const MAX_WINKEL = (60 * Math.PI) / 180;
 
 /* Ein kleiner Schritt des Knäuels: bewegen, Wände, Kissen, höchstens ein Stein. */
@@ -175,9 +181,10 @@ export function brecherSchritt(s, dt, schlaegerX, zufall = Math.random) {
   let z = { ...s, leben, breitRest, extras, schlaeger: { x, b } };
   if (z.klebt) return { ...z, ball: aufSchlaeger(x) };
 
-  for (let rest = zeit; rest > 1e-9 && !z.klebt && !z.vorbei; rest -= UNTERSCHRITT) {
-    z = ballSchritt(z, Math.min(UNTERSCHRITT, rest), zufall);
-  }
+  const tempo = Math.hypot(z.ball.vx, z.ball.vy);
+  const schritte = Math.max(1, Math.ceil((tempo * zeit) / SCHRITTWEITE));
+  const teil = zeit / schritte;
+  for (let i = 0; i < schritte && !z.klebt && !z.vorbei; i += 1) z = ballSchritt(z, teil, zufall);
   return z;
 }
 

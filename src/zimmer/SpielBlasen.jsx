@@ -47,19 +47,27 @@ export default function SpielBlasen({ katze, onPlatzt, onEnde }) {
 
   return (
     <div className="zimmer-spiel zimmer-spiel-blasen" role="application" aria-label="Seifenblasen – antippen lässt sie platzen">
-      <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg">
-        {blasen.map((b) => (
-          <g key={b.id} transform={`translate(${b.x} ${BLASEN.start})`}>
-            <g className="zimmer-blase-steigt" style={{ '--steigen': `${BLASEN.ende - BLASEN.start}px`, animationDuration: `${b.dauer}ms` }}>
-              <g className="zimmer-blase-wabert" onPointerDown={() => platzen(b)} role="button" aria-label="Seifenblase" data-blase={b.id}>
+      {/* Jede Blase eine eigene Ebene (2.18.0) – vorher malte der Browser in jedem Bild
+          die ganze Grafik über dem Zimmer neu */}
+      {blasen.map((b) => {
+        const g = 2 * (b.r + 14);   // Kantenlänge samt Luft fürs Wabern und den Tippbereich
+        return (
+          <div key={b.id} className="blase-ort" style={{ left: `calc(${b.x} * var(--e))`, top: `calc(${BLASEN.start} * var(--e))` }}>
+            <div className="zimmer-blase-steigt" style={{ '--steigen': `calc(${BLASEN.ende - BLASEN.start} * var(--e))`, animationDuration: `${b.dauer}ms` }}>
+              <svg className="zimmer-blase-wabert" viewBox={`${-g / 2} ${-g / 2} ${g} ${g}`} onPointerDown={() => platzen(b)}
+                   role="button" aria-label="Seifenblase" data-blase={b.id}
+                   style={{ width: `calc(${g} * var(--e))`, height: `calc(${g} * var(--e))`, left: `calc(${-g / 2} * var(--e))`, top: `calc(${-g / 2} * var(--e))` }}>
                 <circle r={b.r} fill={b.gold ? '#fef08a' : '#e0f2fe'} fillOpacity={b.gold ? 0.6 : 0.35}
                         stroke={b.gold ? '#eab308' : '#7dd3fc'} strokeWidth="3" data-gold={b.gold ? '' : undefined} />
                 <path d={`M${-b.r * 0.5} ${-b.r * 0.35} a${b.r * 0.6} ${b.r * 0.6} 0 0 1 ${b.r * 0.45} ${-b.r * 0.3}`} fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
                 <circle r={b.r + 10} fill="transparent" />
-              </g>
-            </g>
-          </g>
-        ))}
+              </svg>
+            </div>
+          </div>
+        );
+      })}
+      {platzer.length > 0 && (
+      <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg" pointerEvents="none">
         {platzer.map((p) => (
           <g key={p.id} transform={`translate(${p.x} ${p.y})`} pointerEvents="none" data-geplatzt="">
             <g className="zimmer-blase-platzt">
@@ -71,6 +79,7 @@ export default function SpielBlasen({ katze, onPlatzt, onEnde }) {
           </g>
         ))}
       </svg>
+      )}
       <div className="zimmer-spiel-hud">
         <span><strong>{anzahl}</strong> geplatzt</span>
         <span className="zimmer-spiel-zeit">{Math.ceil(rest / 1000)} s</span>

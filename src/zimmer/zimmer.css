@@ -699,15 +699,24 @@ button.zimmer-knopf:active { transform: translateY(0.2cqw); box-shadow: 0 0.1cqw
   .zimmer-turm-rest, .zimmer-turm-daneben { opacity: 0; }
 }
 
-/* Wollknäuel-Brecher */
-.zimmer-spiel-brecher { cursor: ew-resize; }
-.zimmer-brecher-knaeuel { animation: zimmer-brecher-dreht 700ms linear infinite; transform-box: fill-box; transform-origin: center; }
+/* Wollknäuel-Brecher: Kissen, Knäuel und Extras als eigene Ebenen (--e = ein Szenenpunkt) */
+.zimmer-spiel-brecher { cursor: ew-resize; --e: calc(100cqw / 1024); }
+.brecher-kissen, .brecher-ball, .brecher-extra { position: absolute; will-change: transform; pointer-events: none; }
+.brecher-kissen {
+  left: 0; top: calc(640 * var(--e)); height: calc(22 * var(--e)); box-sizing: border-box;
+  border-radius: calc(11 * var(--e)); border: calc(4 * var(--e)) solid #2f2a26; background: #f472b6;
+}
+.brecher-kissen.breit { background: #60a5fa; }
+.brecher-kissen.blinkt { animation: zimmer-brecher-blinkt 360ms steps(2) infinite; }
+@keyframes zimmer-brecher-blinkt { 50% { background: #f472b6; } }
+.brecher-ball { left: calc(-16 * var(--e)); top: calc(-16 * var(--e)); width: calc(32 * var(--e)); height: calc(32 * var(--e)); }
+.brecher-ball svg, .brecher-extra svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.brecher-ball svg.dreht { animation: zimmer-brecher-dreht 700ms linear infinite; }
 @keyframes zimmer-brecher-dreht { to { transform: rotate(360deg); } }
-.zimmer-brecher-extra { animation: zimmer-pochen 700ms ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-.zimmer-brecher-blinkt { animation: zimmer-brecher-blinkt 360ms steps(2) infinite; }
-@keyframes zimmer-brecher-blinkt { 50% { fill: #f472b6; } }
+.brecher-extra { left: calc(-24 * var(--e)); top: calc(-24 * var(--e)); width: calc(48 * var(--e)); height: calc(48 * var(--e)); }
+.brecher-extra svg { animation: zimmer-pochen 700ms ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .zimmer-brecher-knaeuel, .zimmer-brecher-extra, .zimmer-brecher-blinkt { animation: none; }
+  .brecher-ball svg.dreht, .brecher-extra svg, .brecher-kissen.blinkt { animation: none; }
 }
 
 /* Leckerli fangen (2.17.0): Gold, Gurken, Serie */
@@ -746,3 +755,103 @@ button.zimmer-knopf:active { transform: translateY(0.2cqw); box-shadow: 0 0.1cqw
   100% { transform: translate(calc((var(--i) - 1) * 14px), 4px); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .zimmer-kruemel { animation: none; opacity: 1; } }
+
+/* ── 2.18.0: Gurkenhüpfer in Ebenen ───────────────────────────────────────
+   Jedes bewegte Teil ist ein eigenes Element und wird nur per transform
+   verschoben (SpielHuepfer.jsx). --e ist ein Szenenpunkt: die Bühne ist 1024
+   breit, Boden bei 640, die Katze rennt bei 220. */
+.zimmer-spiel-huepfer { --e: calc(100cqw / 1024); background: #e0e7ff; overflow: visible; }
+.huepfer-wand, .huepfer-bilder, .huepfer-dielen, .huepfer-hindernis, .huepfer-muenze, .huepfer-katze { will-change: transform; }
+/* Wand mit Streifen, nach allen Seiten über die Bühne hinaus (breite Bildschirme) */
+.huepfer-wand {
+  /* So gross wie der Bildschirm plus eine Musterbreite zum Verschieben – grösser kostet nur Grafikspeicher */
+  position: absolute; left: calc(0px - var(--rand-x)); width: calc(100vw + 140 * var(--e));
+  top: calc(0px - var(--rand-y)); height: calc(var(--rand-y) + 470 * var(--e));
+  background: repeating-linear-gradient(90deg, #c7d2fe 0 calc(16 * var(--e)), #e0e7ff calc(16 * var(--e)) calc(140 * var(--e)));
+}
+.huepfer-bilder { position: absolute; left: 0; top: 0; }
+.huepfer-bild {
+  position: absolute; left: calc((var(--x) + 300 - 64) * var(--e)); top: calc((210 - 54) * var(--e));
+  width: calc(128 * var(--e)); height: calc(104 * var(--e));
+}
+/* Boden: Fussleiste (weiss), Kante, Dielen */
+.huepfer-boden {
+  position: absolute; left: calc(0px - var(--rand-x)); width: 100vw; top: calc(458 * var(--e));
+  height: calc(310 * var(--e) + var(--rand-y)); overflow: hidden;
+  background: #e3b88b; border-top: calc(14 * var(--e)) solid #fff;
+}
+.huepfer-boden::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(4 * var(--e)); background: #2f2a26; }
+.huepfer-dielen {
+  position: absolute; left: 0; right: calc(-130 * var(--e)); top: calc(88 * var(--e)); height: calc(100 * var(--e));
+  border-top: calc(4 * var(--e)) solid #c4935f; border-bottom: calc(4 * var(--e)) solid #c4935f;
+  /* Fugen alle 120 Punkte, leicht schräg (96°): Periode entlang der Achse = 120 · cos 6° */
+  background: repeating-linear-gradient(96deg, transparent 0 calc(115.34 * var(--e)), #c4935f calc(115.34 * var(--e)) calc(119.34 * var(--e)));
+}
+/* Hindernisse und Münzen: Ursprung links oben = Fusspunkt bei x 0 auf dem Boden */
+.huepfer-hindernis {
+  position: absolute; left: calc(-60 * var(--e)); top: calc((640 - 108) * var(--e));
+  width: calc(120 * var(--e)); height: calc(120 * var(--e)); overflow: visible; pointer-events: none;
+}
+.huepfer-muenze {
+  position: absolute; left: calc(-15 * var(--e)); top: calc((640 - 15) * var(--e));
+  width: calc(30 * var(--e)); height: calc(30 * var(--e)); border-radius: 50%; box-sizing: border-box;
+  background: radial-gradient(circle, #fbbf24 0 38%, #b45309 39% 52%, #fbbf24 53%);
+  border: calc(3.5 * var(--e)) solid #2f2a26; pointer-events: none;
+}
+.huepfer-katze {
+  position: absolute; left: calc((220 - 60) * var(--e)); top: calc((640 - 112) * var(--e));
+  width: calc(120 * var(--e)); height: calc(120 * var(--e)); pointer-events: none;
+}
+.huepfer-katze > svg { display: block; width: 100%; height: 100%; transform: scaleX(-1); overflow: visible; }
+.huepfer-schatten {
+  position: absolute; left: calc((220 - 44) * var(--e)); top: calc((642 - 8) * var(--e));
+  width: calc(88 * var(--e)); height: calc(16 * var(--e)); border-radius: 50%; background: rgba(156, 107, 62, 0.3);
+}
+.huepfer-banner { position: absolute; left: 0; right: 0; top: calc((330 - 46) * var(--e)); display: flex; justify-content: center; pointer-events: none; }
+.huepfer-banner span {
+  display: inline-flex; align-items: center; height: calc(92 * var(--e)); padding: 0 calc(46 * var(--e)); border-radius: 999px;
+  background: #fff; border: calc(4 * var(--e)) solid #2f2a26; font-size: calc(34 * var(--e)); font-weight: 800; color: #2f2a26;
+  animation: zimmer-pochen 1.4s ease-in-out infinite;
+}
+.huepfer-banner.autsch span { background: #fde047; }
+@media (prefers-reduced-motion: reduce) { .huepfer-banner span { animation: none; } }
+
+/* ── 2.18.0: weniger Arbeit unter den Spielen ─────────────────────────────
+   Die Küchenseite liegt unter dem Zimmer und hat viele unscharfe Glasflächen
+   (backdrop-filter); solange das Zimmer offen ist, muss sie niemand malen.
+   Und Spiele mit eigener Szene brauchen das Zimmer darunter nicht. */
+html.zimmer-offen #root > *:not(.zimmer) { visibility: hidden; }
+.zimmer.eigene-szene .zimmer-szene { visibility: hidden; }
+.zimmer.eigene-szene .zimmer-szene * { animation-play-state: paused !important; }
+
+/* Leckerli fangen in Ebenen (2.18.0) */
+.zimmer-spiel-leckerli { --e: calc(100cqw / 1024); }
+.leckerli-teil { position: absolute; width: 0; height: 0; pointer-events: none; }
+.leckerli-teil .zimmer-leckerli {
+  position: absolute; left: calc(-36 * var(--e)); top: calc(-36 * var(--e));
+  width: calc(72 * var(--e)); height: calc(72 * var(--e)); will-change: transform;
+}
+.leckerli-teil svg, .leckerli-napf svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.leckerli-napf {
+  position: absolute; left: calc(-70 * var(--e)); margin-top: calc(-44 * var(--e));
+  width: calc(140 * var(--e)); height: calc(60 * var(--e)); will-change: transform; pointer-events: none;
+}
+
+/* Spiele ohne die Zimmerkatze: das Zimmer darunter steht still und wird nicht neu gemalt.
+   Zimmer und Spiel bekommen je eine eigene Ebene, damit das eine das andere nicht mitmalt. */
+.zimmer-szene, .zimmer-spiel { will-change: transform; }
+.zimmer.szene-ruht .zimmer-szene * { animation-play-state: paused !important; }
+
+/* Seifenblasen in Ebenen (2.18.0): Aufsteigen und Wabern laufen im Grafikchip */
+.zimmer-spiel-blasen { --e: calc(100cqw / 1024); }
+.blase-ort { position: absolute; width: 0; height: 0; }
+.blase-ort .zimmer-blase-steigt { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.blase-ort svg.zimmer-blase-wabert { position: absolute; display: block; overflow: visible; will-change: transform; }
+
+/* Angeln in Ebenen (2.18.0): Kulisse, Wasserleben, Katze und das Bewegte getrennt */
+.zimmer-spiel-angeln { --e: calc(100cqw / 1024); }
+.angel-ebene { will-change: transform; pointer-events: none; }
+.angel-katze {
+  position: absolute; left: calc(408 * var(--e)); top: calc(34 * var(--e));
+  width: calc(120 * var(--e)); height: calc(120 * var(--e)); overflow: visible; pointer-events: none;
+}

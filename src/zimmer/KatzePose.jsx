@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import CatVariant, { ZubehoerKopf } from '../cat/CatVariant.jsx';
 import { VARIANTS } from '../cat/felle.js';
 
@@ -260,7 +260,13 @@ export const poseFuer = ({ laeuft, art }) => {
   return 'sitzen';
 };
 
-export default function KatzePose({ pose, fell, zubehoer, aktiv }) {
+/*
+  memo: in den Spielen mit Bildtakt (Turm, Brecher, Angeln) rendert das Spiel
+  bis zu sechzigmal je Sekunde neu – die Katze selbst ändert sich dabei nicht.
+*/
+export default memo(KatzePose);
+
+function KatzePose({ pose, fell, zubehoer, aktiv }) {
   const clipId = `pose-${useId().replace(/:/g, '')}`;
   if (['putzen', 'gaehnen', 'treteln', 'tatze', 'miauen', 'schnattern'].includes(pose)) {
     const v = VARIANTS[fell % VARIANTS.length];
