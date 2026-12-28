@@ -30,6 +30,10 @@ import { ORTE, kommtZumFrischen } from './verhalten.js';
 import SpielHuepfer from './SpielHuepfer.jsx';
 import SpielDreier from './SpielDreier.jsx';
 import SpielAngeln from './SpielAngeln.jsx';
+import SpielTurm from './SpielTurm.jsx';
+import { TURM } from './turm.js';
+import SpielBrecher from './SpielBrecher.jsx';
+import { BRECHER } from './brecher.js';
 import Reise from './reise/Reise.jsx';
 import { HUEPFER } from './huepfer.js';
 import { FREI, freiLohn } from './reise/frei.js';
@@ -49,6 +53,8 @@ const KEY_NACHMACHEN = 'zimmer_nachmachen_zuletzt';   // 2.10.0
 const KEY_HUEPFER = 'zimmer_huepfer_zuletzt';         // 2.12.0
 const KEY_DREIER = 'zimmer_dreier_zuletzt';
 const KEY_ANGELN = 'zimmer_angeln_zuletzt';
+const KEY_TURM = 'zimmer_turm_zuletzt';             // 2.17.0
+const KEY_BRECHER = 'zimmer_brecher_zuletzt';
 const zuletzt = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const merken = (key) => { try { localStorage.setItem(key, String(Date.now())); } catch { /* gesperrt */ } };
 import useKatzeImZimmer from './useKatzeImZimmer.js';
@@ -178,7 +184,7 @@ function SpieleKarten({ onSpiel, muenzen }) {
             <path d="M14 46 h52 l-6 18 h-40 Z" fill="#ef4444" /><ellipse cx="40" cy="46" rx="26" ry="5" fill="#7f1d1d" /></g>
         </svg>
         <h3>Leckerli fangen</h3>
-        <p>Napf darunter schieben. Bis zu {LECKERLI.maxMuenzen} Münzen, {PAUSE_TEXT}.</p>
+        <p>Napf darunter schieben – Gold zählt dreifach, Gurken ausweichen! Bis zu {LECKERLI.maxMuenzen} Münzen, {PAUSE_TEXT}.</p>
         <button className="zimmer-preis" disabled={warten > 0} onClick={() => onSpiel('leckerli')}>spielen</button>
         {warten > 0 && <small>wieder in {pauseAnzeige(warten)}</small>}
       </article>
@@ -223,7 +229,7 @@ function SpieleKarten({ onSpiel, muenzen }) {
           <g {...K} strokeWidth="3" fill="#e0f2fe" stroke="#0284c7"><circle cx="28" cy="40" r="16" /><circle cx="54" cy="22" r="11" /><circle cx="58" cy="52" r="7" /></g>
         </svg>
         <h3>Seifenblasen</h3>
-        <p>Blasen antippen, sie platzen – und sie springt hin. Bringt Laune.</p>
+        <p>Blasen antippen, sie platzen – und sie springt hin. Goldene zählen dreifach. Bringt Laune.</p>
         <button className="zimmer-preis" onClick={() => onSpiel('blasen')}>spielen</button>
       </article>
       <SpielMitPause id="nachmachen" titel="Nachmachen" onSpiel={onSpiel} schluessel={KEY_NACHMACHEN}
@@ -247,6 +253,15 @@ function SpieleKarten({ onSpiel, muenzen }) {
       <SpielMitPause id="angeln" titel="Angeln" onSpiel={onSpiel} schluessel={KEY_ANGELN}
                      text={`Haken auswerfen, Fische hochziehen – der Goldfisch zählt achtfach. Bis ${ANGELN.lohnMax} Münzen, ${PAUSE_TEXT}.`}
                      bild={<g {...K} strokeWidth="3"><rect x="2" y="38" width="76" height="30" rx="6" fill="#38bdf8" /><path d="M40 4 V40" stroke="#f8fafc" strokeWidth="2" /><path d="M40 40 v6 a4 4 0 1 1 -6 2" fill="none" /><ellipse cx="22" cy="56" rx="10" ry="6" fill="#facc15" /></g>} />
+      {/* 2.17.0 */}
+      <SpielMitPause id="turm" titel="Kartonturm" onSpiel={onSpiel} schluessel={KEY_TURM}
+                     rekordText={rekord(bestenliste('turm')) > 0 ? `Rekord: ${rekord(bestenliste('turm'))} Kartons (${bestenliste('turm')[0].name})` : null}
+                     text={`Kartons stapeln, so hoch es geht – genau getroffen zählt doppelt. Bis ${TURM.lohnMax} Münzen, ${PAUSE_TEXT}.`}
+                     bild={<g {...K} strokeWidth="3"><rect x="18" y="50" width="44" height="14" fill="#d6a15d" /><rect x="22" y="36" width="38" height="14" fill="#e2b06c" /><rect x="26" y="22" width="30" height="14" fill="#d6a15d" /><path d="M52 4 v8" /><rect x="40" y="12" width="26" height="10" fill="#e2b06c" /></g>} />
+      <SpielMitPause id="brecher" titel="Wollknäuel-Brecher" onSpiel={onSpiel} schluessel={KEY_BRECHER}
+                     rekordText={rekord(bestenliste('brecher')) > 0 ? `Rekord: ${rekord(bestenliste('brecher'))} Punkte (${bestenliste('brecher')[0].name})` : null}
+                     text={`Mit dem Kissen das Wollknäuel gegen die Kartons schlagen. Extras fangen! Bis ${BRECHER.lohnMax} Münzen, ${PAUSE_TEXT}.`}
+                     bild={<g {...K} strokeWidth="3">{[10, 32, 54].map((x) => <rect key={x} x={x} y="8" width="18" height="10" fill="#d6a15d" />)}{[21, 43].map((x) => <rect key={x} x={x} y="20" width="18" height="10" fill="#fde68a" />)}<circle cx="46" cy="42" r="7" fill="#c084fc" /><rect x="22" y="56" width="36" height="8" rx="4" fill="#f472b6" /></g>} />
     </div>
   );
 }
@@ -366,6 +381,17 @@ export default function Zimmer({ zustand, onZu }) {
   const begruessungRef = useRef([]);
   const begruessungAbbrechen = () => { begruessungRef.current.forEach(clearTimeout); begruessungRef.current = []; };
   const [ergebnis, setErgebnis] = useState(null);
+  // Münzflug (2.17.0): verdiente Münzen fliegen sichtbar zum Kontostand
+  const [flug, setFlug] = useState(null);
+  const muenzenFliegen = useCallback((lohn) => {
+    if (!(lohn > 0)) return;
+    setFlug({ id: Date.now(), n: Math.max(1, Math.min(8, Math.round(lohn / 2))) });
+  }, []);
+  useEffect(() => {
+    if (!flug) return undefined;
+    const t = setTimeout(() => setFlug(null), 1500);
+    return () => clearTimeout(t);
+  }, [flug]);
 
   const spielStarten = (art) => {
     begruessungAbbrechen();
@@ -379,6 +405,8 @@ export default function Zimmer({ zustand, onZu }) {
     if (art === 'huepfer') merken(KEY_HUEPFER);
     if (art === 'dreier') merken(KEY_DREIER);
     if (art === 'angeln') merken(KEY_ANGELN);
+    if (art === 'turm') merken(KEY_TURM);
+    if (art === 'brecher') merken(KEY_BRECHER);
     setSpiel(art);
   };
 
@@ -390,15 +418,17 @@ export default function Zimmer({ zustand, onZu }) {
     pflege('spielen');
     setErgebnis(faenge > 0 ? `${faenge} ${faenge === 1 ? 'Fang' : 'Fänge'} – ${name} ist zufrieden` : `${name} hat die Feder nicht erwischt`);
   }, [freigeben, name, pflege]);
-  const leckerliEnde = useCallback((faenge) => {
+  // faenge = Punkte der Runde (Gold zählt dreifach, Gurken ziehen ab), gefangen = Stückzahl
+  const leckerliEnde = useCallback((faenge, gefangen = faenge) => {
     setSpiel(null);
     freigeben();
     pflege('spielen');
-    zaehle('leckerli', faenge);
+    zaehle('leckerli', gefangen);
     const muenzen = muenzenFuerRunde(faenge);
     if (muenzen > 0) setMuenzen((c) => c + muenzen);
+    muenzenFliegen(muenzen);
     setErgebnis(muenzen > 0 ? `+${muenzen} Münzen` : 'Diesmal nichts gefangen');
-  }, [freigeben, setMuenzen, pflege, zaehle]);
+  }, [freigeben, setMuenzen, pflege, zaehle, muenzenFliegen]);
   const mausEnde = useCallback((treffer) => {
     setSpiel(null);
     freigeben();
@@ -430,8 +460,9 @@ export default function Zimmer({ zustand, onZu }) {
     pflege('spielen');
     const lohn = versteckLohn(funde);
     if (lohn > 0) setMuenzen((c) => c + lohn);
+    muenzenFliegen(lohn);
     setErgebnis(lohn > 0 ? `${funde}-mal gleich gefunden: +${lohn} Münzen` : `${name} hat sich gut versteckt`);
-  }, [freigeben, pflege, setMuenzen, name, zaehle]);
+  }, [freigeben, pflege, setMuenzen, name, zaehle, muenzenFliegen]);
   const memoryEnde = useCallback((zuege) => {
     setSpiel(null);
     freigeben();
@@ -440,8 +471,9 @@ export default function Zimmer({ zustand, onZu }) {
     zaehle('memory');
     const lohn = memoryLohn(zuege);
     setMuenzen((c) => c + lohn);
+    muenzenFliegen(lohn);
     setErgebnis(`Alle Paare in ${zuege} Zügen: +${lohn} Münzen`);
-  }, [freigeben, pflege, setMuenzen, zaehle]);
+  }, [freigeben, pflege, setMuenzen, zaehle, muenzenFliegen]);
 
   // 2.10.0: Seifenblasen und Apportieren (Laune), Nachmachen (Münzen)
   const blasenEnde = useCallback((n) => {
@@ -461,8 +493,9 @@ export default function Zimmer({ zustand, onZu }) {
     pflege('spielen');
     const lohn = nachmachenLohn(runden);
     if (lohn > 0) setMuenzen((c) => c + lohn);
+    muenzenFliegen(lohn);
     setErgebnis(lohn > 0 ? `${runden} ${runden === 1 ? 'Runde' : 'Runden'} nachgemacht: +${lohn} Münzen` : `${name} war zu schnell`);
-  }, [freigeben, pflege, setMuenzen, name]);
+  }, [freigeben, pflege, setMuenzen, name, muenzenFliegen]);
   const wolleEnde = useCallback((n) => {
     zaehle('apport', n);
     setSpiel(null);
@@ -484,8 +517,9 @@ export default function Zimmer({ zustand, onZu }) {
       setMuenzen((c) => c + lohn);
       naeher('spielen', 1);
     }
+    muenzenFliegen(lohn);
     setErgebnis(lohn > 0 ? `${text}: +${lohn} Münzen` : text);
-  }, [freigeben, pflege, setMuenzen, naeher]);
+  }, [freigeben, pflege, setMuenzen, naeher, muenzenFliegen]);
   const huepferEnde = useCallback((r) => {
     zaehle('meter', r.meter);
     muenzSpielEnde(r.lohn, `${r.meter} m gerannt, ${r.muenzen} Münzen gesammelt`);
@@ -502,7 +536,8 @@ export default function Zimmer({ zustand, onZu }) {
   const reiseLohn = useCallback((lohn) => {
     setMuenzen((c) => c + lohn);
     naeher('spielen', 1);
-  }, [setMuenzen, naeher]);
+    muenzenFliegen(lohn);
+  }, [setMuenzen, naeher, muenzenFliegen]);
   const reiseZu = useCallback(() => {
     setSpiel(null);
     freigeben();
@@ -514,6 +549,17 @@ export default function Zimmer({ zustand, onZu }) {
     zaehle('fische', r.gefangen.filter((a) => a !== 'schuh').length);
     zaehle('goldfisch', r.gefangen.filter((a) => a === 'gold').length);
     muenzSpielEnde(r.lohn, `${r.fische} ${r.fische === 1 ? 'Fang' : 'Fänge'}, ${r.punkte} Punkte`);
+  }, [muenzSpielEnde, zaehle]);
+
+  // 2.17.0: Kartonturm
+  const turmEnde = useCallback((r) => {
+    zaehle('kartons', r.hoehe);
+    muenzSpielEnde(r.lohn, `${r.hoehe} ${r.hoehe === 1 ? 'Karton' : 'Kartons'} gestapelt`);
+  }, [muenzSpielEnde, zaehle]);
+
+  const brecherEnde = useCallback((r) => {
+    zaehle('brecherPunkte', r.punkte);
+    muenzSpielEnde(r.lohn, `${r.punkte} Punkte, Level ${r.level}`);
   }, [muenzSpielEnde, zaehle]);
 
   const federFang = useCallback(() => {
@@ -570,6 +616,7 @@ export default function Zimmer({ zustand, onZu }) {
     const m = zustand.geschenkOeffnen();
     if (m <= 0) return;
     setLohnPops((p) => [...p.slice(-3), { id: `geschenk-${Date.now()}`, x: 790, y: 580, lohn: m }]);
+    muenzenFliegen(m);
     setErgebnis(`Geschenk von ${zustand.name}: +${m} Münzen`);
   };
 
@@ -707,7 +754,7 @@ export default function Zimmer({ zustand, onZu }) {
   const zumAbholen = offeneBelohnungen(zustand.aufgaben) + zustand.erfolgeOffen;
 
   return (
-    <div className={`zimmer ${['versteck', 'huepfer', 'angeln'].includes(spiel) ? 'katze-versteckt' : ''}`} role="dialog" aria-label="Katzenzimmer">
+    <div className={`zimmer ${['versteck', 'huepfer', 'angeln', 'turm', 'brecher'].includes(spiel) ? 'katze-versteckt' : ''}`} role="dialog" aria-label="Katzenzimmer">
       <div className="zimmer-buehne">
         <Szene moebel={zustand.moebel} frei={zustand.frei} napf={zustand.napf} katze={katze}
                klo={zustand.klo} kloVoll={zustand.klo >= KLO.kapazitaet} haeufchen={zustand.haeufchen}
@@ -766,7 +813,7 @@ export default function Zimmer({ zustand, onZu }) {
               <Herzen anzahl={zustand.wachstum.herzen} />
             </button>
           </span>
-          <span className="zimmer-knopf zimmer-geld" aria-label={`${zustand.muenzen} Münzen`}>
+          <span key={flug?.id ?? 'ruhig'} className={`zimmer-knopf zimmer-geld ${flug ? 'bekommt' : ''}`} aria-label={`${zustand.muenzen} Münzen`}>
             <span className="zimmer-muenze" aria-hidden="true" /> {zustand.muenzen}
           </span>
           {/* Aufgaben für heute; die Zahl zeigt fertige, noch nicht abgeholte */}
@@ -791,6 +838,8 @@ export default function Zimmer({ zustand, onZu }) {
         {spiel === 'dreier' && <SpielDreier onEnde={dreierEnde} />}
         {spiel === 'reise' && <Reise fell={zustand.fell} onLohn={reiseLohn} onGeschafft={reiseGeschafft} onZu={reiseZu} />}
         {spiel === 'angeln' && <SpielAngeln fell={zustand.fell} onEnde={angelnEnde} />}
+        {spiel === 'turm' && <SpielTurm fell={zustand.fell} zubehoer={zustand.angelegt} onEnde={turmEnde} />}
+        {spiel === 'brecher' && <SpielBrecher fell={zustand.fell} zubehoer={zustand.angelegt} onEnde={brecherEnde} />}
         {spiel === 'huetchen' && (
           <ErrorBoundary label="Das Hütchenspiel">
             <ShellGame
@@ -804,6 +853,11 @@ export default function Zimmer({ zustand, onZu }) {
           </ErrorBoundary>
         )}
         {ergebnis && <div className="zimmer-ergebnis" role="status">{ergebnis}</div>}
+        {flug && (
+          <span key={flug.id} className="zimmer-muenzflug" aria-hidden="true">
+            {Array.from({ length: flug.n }, (_, i) => <span key={i} className="zimmer-muenze" style={{ '--i': i }} />)}
+          </span>
+        )}
 
         {!spiel && (
         <nav className="zimmer-menue" aria-label="Bereiche">
@@ -820,7 +874,7 @@ export default function Zimmer({ zustand, onZu }) {
           <HerzFeier neu={zustand.neueFreischaltungen} name={zustand.name} onWeiter={zustand.freischaltungenGesehen} />
         )}
         {bereich && <Blatt bereich={bereich} zustand={zustand} onZu={() => setBereich(null)} onSpiel={spielStarten} onGekauft={gekauft}
-                                  onGefuettert={gefuettert} onWasser={wasserAuffuellen} onLohn={(l) => setErgebnis(`+${l} Münzen – gut gemacht!`)}
+                                  onGefuettert={gefuettert} onWasser={wasserAuffuellen} onLohn={(l) => { muenzenFliegen(l); setErgebnis(`+${l} Münzen – gut gemacht!`); }}
                                   onAngezogen={(a) => setErgebnis(`${a.name} gekauft – ${zustand.name} trägt es`)} />}
       </div>
     </div>

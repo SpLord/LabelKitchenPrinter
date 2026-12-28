@@ -654,3 +654,95 @@ button.zimmer-knopf:active { transform: translateY(0.2cqw); box-shadow: 0 0.1cqw
 .bestenliste-liste .wert { font-variant-numeric: tabular-nums; }
 .zimmer-karte-rekord { font-size: 1.35cqw; font-weight: 800; color: #b45309; margin: 0.2cqw 0 0.4cqw; }
 @media (prefers-reduced-motion: reduce) { .bestenliste, .bestenliste h2.rekord { animation: none; } }
+
+/* ── 2.17.0: Effekte für die Spiele ───────────────────────────────────────── */
+.zimmer-funken { animation: zimmer-funken 520ms ease-out forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes zimmer-funken {
+  from { opacity: 1; transform: scale(0.3); }
+  60% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.5); }
+}
+.zimmer-aufsteiger { animation: zimmer-aufsteiger 1000ms ease-out forwards; }
+@keyframes zimmer-aufsteiger {
+  from { transform: translateY(20px) scale(0.6); opacity: 0; }
+  25% { transform: translateY(0) scale(1.1); opacity: 1; }
+  to { transform: translateY(-60px) scale(1); opacity: 0; }
+}
+
+/* Kartonturm */
+.zimmer-spiel-turm { cursor: pointer; }
+.zimmer-turm-sicht { transition: transform 420ms cubic-bezier(.3, 1, .5, 1); }
+.zimmer-turm-landung { animation: zimmer-turm-landung 260ms ease-out; transform-box: fill-box; transform-origin: center bottom; }
+@keyframes zimmer-turm-landung {
+  from { transform: translateY(-60px); }
+  60% { transform: translateY(0) scaleY(0.82); }
+  to { transform: none; }
+}
+.zimmer-turm-rest { animation: zimmer-turm-rest 900ms ease-in forwards; transform-box: fill-box; transform-origin: center; }
+.zimmer-turm-rest.links { --kipp: -1; }
+.zimmer-turm-rest.rechts { --kipp: 1; }
+@keyframes zimmer-turm-rest {
+  to { transform: translate(calc(var(--kipp) * 90px), 700px) rotate(calc(var(--kipp) * 160deg)); opacity: 0.2; }
+}
+.zimmer-turm-daneben { animation: zimmer-turm-daneben 1100ms ease-in forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes zimmer-turm-daneben { to { transform: translateY(900px) rotate(70deg); } }
+.zimmer-turm-katze { animation: zimmer-turm-katze 320ms cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes zimmer-turm-katze {
+  from { transform: translateY(var(--hub)); }
+  55% { transform: translateY(-26px); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zimmer-funken, .zimmer-aufsteiger { animation-duration: 1ms; }
+  .zimmer-turm-sicht { transition: none; }
+  .zimmer-turm-landung, .zimmer-turm-rest, .zimmer-turm-daneben, .zimmer-turm-katze { animation: none; }
+  .zimmer-turm-rest, .zimmer-turm-daneben { opacity: 0; }
+}
+
+/* Wollknäuel-Brecher */
+.zimmer-spiel-brecher { cursor: ew-resize; }
+.zimmer-brecher-knaeuel { animation: zimmer-brecher-dreht 700ms linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes zimmer-brecher-dreht { to { transform: rotate(360deg); } }
+.zimmer-brecher-extra { animation: zimmer-pochen 700ms ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.zimmer-brecher-blinkt { animation: zimmer-brecher-blinkt 360ms steps(2) infinite; }
+@keyframes zimmer-brecher-blinkt { 50% { fill: #f472b6; } }
+@media (prefers-reduced-motion: reduce) {
+  .zimmer-brecher-knaeuel, .zimmer-brecher-extra, .zimmer-brecher-blinkt { animation: none; }
+}
+
+/* Leckerli fangen (2.17.0): Gold, Gurken, Serie */
+.zimmer-leckerli-glanz { animation: zimmer-pochen 900ms ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.zimmer-spiel-plus.minus { color: #b91c1c; }
+.zimmer-napf-ruck { animation: zimmer-napf-ruck 360ms ease-in-out; }
+@keyframes zimmer-napf-ruck { 20% { transform: translateX(-12px) rotate(-6deg); } 50% { transform: translateX(10px) rotate(5deg); } 80% { transform: translateX(-5px); } }
+.zimmer-spiel-serie { color: #b45309; }
+@media (prefers-reduced-motion: reduce) { .zimmer-leckerli-glanz, .zimmer-napf-ruck { animation: none; } }
+
+/* Münzflug (2.17.0): von der Bildmitte zum Kontostand oben rechts */
+.zimmer-muenzflug { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+.zimmer-muenzflug .zimmer-muenze {
+  position: absolute; left: 50%; top: 56%; width: 3cqw; height: 3cqw; opacity: 0;
+  animation: zimmer-muenzflug 900ms cubic-bezier(.5, -0.2, .7, 1) forwards;
+  animation-delay: calc(var(--i) * 70ms);
+}
+@keyframes zimmer-muenzflug {
+  0% { opacity: 0; transform: translate(calc((var(--i) - 3.5) * 2.4cqw), 3cqw) scale(0.4); }
+  18% { opacity: 1; transform: translate(calc((var(--i) - 3.5) * 2.4cqw), -1cqw) scale(1.25); }
+  100% { opacity: 0.2; transform: translate(31cqw, -39cqw) scale(0.5); }
+}
+.zimmer-geld.bekommt { animation: zimmer-geld-bekommt 500ms ease-out 700ms 2; }
+@keyframes zimmer-geld-bekommt { 40% { transform: scale(1.16); background: #fde047; } }
+@media (prefers-reduced-motion: reduce) {
+  .zimmer-muenzflug { display: none; }
+  .zimmer-geld.bekommt { animation: none; }
+}
+
+/* Krümel und Tropfen beim Fressen und Trinken (2.17.0) */
+.zimmer-kruemel { animation: zimmer-kruemel 700ms ease-out infinite; animation-delay: calc(var(--i) * 220ms); opacity: 0; }
+@keyframes zimmer-kruemel {
+  0% { opacity: 0; transform: translate(0, 0); }
+  20% { opacity: 1; }
+  60% { transform: translate(calc((var(--i) - 1) * 9px), -22px); opacity: 1; }
+  100% { transform: translate(calc((var(--i) - 1) * 14px), 4px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .zimmer-kruemel { animation: none; opacity: 1; } }

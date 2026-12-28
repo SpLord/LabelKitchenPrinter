@@ -15,6 +15,8 @@ export const BLASEN = {
   ende: 90,              // … bis unter die Decke
   laune: 1,
   launeMax: 14,
+  goldAnteil: 0.12,
+  goldWert: 3,
 };
 export function blaseNeu(id, jetzt, zufall = Math.random) {
   const [min, max] = BLASEN.steigen;
@@ -24,8 +26,11 @@ export function blaseNeu(id, jetzt, zufall = Math.random) {
     r: Math.round(18 + zufall() * 18),
     dauer: Math.round(min + zufall() * (max - min)),
     start: jetzt,
+    // Goldene Blase (2.17.0): selten, zählt dreifach
+    gold: zufall() < BLASEN.goldAnteil,
   };
 }
+export const blaseWert = (b) => (b?.gold ? BLASEN.goldWert : 1);
 /* Wo die Blase gerade ist – gleichmässig aufsteigend. */
 export const blaseHoehe = (b, jetzt) => {
   const anteil = Math.max(0, Math.min(1, (jetzt - b.start) / b.dauer));

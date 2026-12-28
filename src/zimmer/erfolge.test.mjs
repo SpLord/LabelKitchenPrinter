@@ -89,7 +89,7 @@ test('Liste: gezählt wird nur, was das Spiel auch meldet', () => {
   const gemeldet = new Set([
     'fuettern', 'streicheln', 'spielen', 'putzen', 'wasser', 'drucken', 'geschenk', 'leckerli', 'maeuse',
     'reise', 'sterne', 'meter', 'fische', 'goldfisch', 'kuscheln', 'blasen', 'apport', 'memory', 'gefunden',
-    'besonders', 'tage', 'herzen',
+    'besonders', 'tage', 'herzen', 'kartons', 'brecherPunkte',
   ]);
   for (const e of ERFOLGE) assert.ok(gemeldet.has(e.zaehlt), `${e.id} zählt ${e.zaehlt}`);
 });

@@ -237,7 +237,9 @@ test('Leckerli fangen: gefangene Leckerlis werden zu Münzen', async ({ page }) 
   // Bis die Ergebnismeldung kommt – sie steht nur 2,6 s, danach wäre sie weg
   for (let t = 0; t < 40 && (await page.locator('.zimmer-ergebnis').count()) === 0; t += 1) {
     const x = await page.evaluate(() => {
-      const g = [...document.querySelectorAll('.zimmer-leckerli.faellt')].map((e) => e.parentElement.getAttribute('transform'));
+      // Gurken nicht fangen (2.17.0): die ziehen einen Punkt ab
+      const g = [...document.querySelectorAll('.zimmer-leckerli.faellt')].filter((e) => e.parentElement.dataset.art !== 'gurke')
+        .map((e) => e.parentElement.getAttribute('transform'));
       const m = g.length ? /translate\(([\d.]+)/.exec(g[0]) : null;
       return m ? Number(m[1]) : null;
     });
@@ -675,7 +677,7 @@ test('Sonnenfleck: an sonnigen Tagen liegt er auf dem Boden, nachts nicht', asyn
 test('Spielen bietet jetzt dreizehn Spiele', async ({ page }) => {
   await spielenOeffnen(page, { zimmer_geschenk: schichtTag(0) });
   for (const n of ['Federangel', 'Leckerli fangen', 'Mäuseloch', 'Hütchenspiel', 'Laserpointer', 'Versteckspiel', 'Memory',
-    'Seifenblasen', 'Nachmachen', 'Apportieren', 'Gurkenhüpfer', 'Leckerli-Reise', 'Angeln']) {
+    'Seifenblasen', 'Nachmachen', 'Apportieren', 'Gurkenhüpfer', 'Leckerli-Reise', 'Angeln', 'Kartonturm', 'Wollknäuel-Brecher']) {
     await expect(page.locator('.zimmer-karte', { hasText: n })).toHaveCount(1);
   }
 });
@@ -1192,6 +1194,8 @@ test('Erfolge: Erreichtes lässt sich einmal abholen, die Zahl steht am Knopf', 
   await expect(page.locator('.zimmer-statistik')).toContainText('100 Etiketten');
   await erste.getByRole('button', { name: /abholen/ }).click();
   await expect(page.locator('.zimmer-geld')).toContainText('520');
+  // 2.17.0: die Münzen fliegen sichtbar zum Kontostand
+  await expect(page.locator('.zimmer-muenzflug .zimmer-muenze').first()).toBeAttached();
   await expect(page.locator('[data-erfolg="drucken100"]')).toContainText('geschafft');
   // Noch nicht Erreichtes ist gesperrt und zeigt den Stand
   const napf = page.locator('[data-erfolg="fuettern10"]');
@@ -1204,4 +1208,100 @@ test('Erfolge zählen mit: ein gedrucktes Etikett landet in der Gesamtzahl', asy
   await page.getByRole('button', { name: /^Steak/ }).first().click();
   await warteAufDrucke(page, 1);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('zimmer_erfolge') ?? '{}').zahlen?.drucken)).toBe(1);
+});
+
+/* ── 2.17.0: zwei neue Spiele, Leckerli mit Gold und Gurken, Banner an der richtigen Stelle ── */
+
+/* Tippt auf den Kartonturm, sobald das Pendel so steht wie verlangt. */
+const turmTipp = (page, wann) => page.evaluate((regel) => new Promise((fertig) => {
+  const el = document.querySelector('.zimmer-spiel-turm');
+  const bis = performance.now() + 10_000;
+  const schau = () => {
+    const d = Math.abs(Number(el.dataset.turmPendel) - Number(el.dataset.turmOben));
+    if (regel === 'genau' ? d <= 6 : d >= 300) { el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); fertig(true); return; }
+    if (performance.now() > bis) { fertig(false); return; }
+    requestAnimationFrame(schau);
+  };
+  schau();
+}), wann);
+
+test('Kartonturm: genau getroffen wächst der Turm, daneben ist Schluss, es gibt Münzen und eine Bestenliste', async ({ page }) => {
+  await spielStarten(page, 'Kartonturm');
+  const spiel = page.locator('.zimmer-spiel-turm');
+  await expect(spiel).toHaveAttribute('data-turm', 'laeuft');
+  await expect(page.locator('.zimmer')).toHaveClass(/katze-versteckt/);
+  for (let i = 1; i <= 3; i += 1) {
+    expect(await turmTipp(page, 'genau')).toBe(true);
+    await expect(spiel).toHaveAttribute('data-turm-hoehe', String(i));
+  }
+  // Je Karton ein Punkt, perfekt getroffen zwei. Wie genau der Tipp sitzt, hängt
+  // am Takt des Testrechners – also 3 bis 6 Punkte und daraus 1 bis 2 Münzen.
+  await expect(page.locator('.zimmer-spiel-hud')).toContainText(/[3-6] Punkte/);
+  expect(await turmTipp(page, 'daneben')).toBe(true);
+  await expect(spiel).toHaveAttribute('data-turm', 'vorbei');
+  await expect(page.locator('[data-bestenliste="turm"]')).toBeVisible();
+  await page.locator('.bestenliste').getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.locator('.zimmer-ergebnis')).toContainText(/3 Kartons gestapelt: \+[12] Münzen/);
+  await expect(page.locator('.zimmer-geld')).toContainText(/50[12]/);
+  await page.locator('.zimmer-menue').getByRole('button', { name: /Spielen/ }).click();
+  await expect(page.locator('.zimmer-karte', { hasText: 'Kartonturm' }).locator('.zimmer-preis')).toBeDisabled();
+  await expect(page.locator('.zimmer-karte', { hasText: 'Kartonturm' })).toContainText('Rekord: 3 Kartons');
+});
+
+test('Wollknäuel-Brecher: loslassen wirft das Knäuel, Kartons gehen kaputt, Fertig zeigt die Bestenliste', async ({ page }) => {
+  await spielStarten(page, 'Wollknäuel-Brecher');
+  const spiel = page.locator('.zimmer-spiel-brecher');
+  await expect(spiel).toHaveAttribute('data-brecher', 'klebt');
+  const anfang = Number(await spiel.getAttribute('data-brecher-steine'));
+  expect(anfang).toBeGreaterThan(15);
+  const b = await spiel.boundingBox();
+  const y = b.y + b.height * 0.8;
+  await page.mouse.move(b.x + b.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(spiel).toHaveAttribute('data-brecher', 'fliegt');
+  // Das Kissen folgt dem Knäuel, bis der erste Karton weg ist
+  await expect.poll(async () => {
+    const x = Number(await page.locator('[data-ball]').getAttribute('data-ball'));
+    await page.mouse.move(b.x + (x / 1024) * b.width, y);
+    if (await spiel.getAttribute('data-brecher') === 'klebt') { await page.mouse.down(); await page.mouse.up(); }
+    return Number(await spiel.getAttribute('data-brecher-steine'));
+  }, { timeout: 20_000, intervals: [40] }).toBeLessThan(anfang);
+  await expect(page.locator('.zimmer-spiel-hud')).not.toContainText(/^0 Punkte/);
+  await page.locator('.zimmer-spiel-hud').getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.locator('[data-bestenliste="brecher"]')).toBeVisible();
+  await page.locator('.bestenliste').getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.locator('.zimmer-ergebnis')).toContainText('Punkte, Level 1');
+  await page.locator('.zimmer-menue').getByRole('button', { name: /Spielen/ }).click();
+  await expect(page.locator('.zimmer-karte', { hasText: 'Wollknäuel-Brecher' }).locator('.zimmer-preis')).toBeDisabled();
+});
+
+/* Bis 2.16.0 überschrieb die Animation das translate: das Banner hing oben links in der Ecke. */
+test('Hinweis-Banner stehen mitten im Spiel, nicht in der Ecke', async ({ page }) => {
+  for (const name of ['Gurkenhüpfer', 'Kartonturm', 'Wollknäuel-Brecher']) {
+    await spielStarten(page, name);
+    const flaeche = await page.locator('.zimmer-spiel').boundingBox();
+    const banner = await page.locator('[data-hinweis]').boundingBox();
+    const mitteX = (banner.x + banner.width / 2 - flaeche.x) / flaeche.width;
+    const mitteY = (banner.y + banner.height / 2 - flaeche.y) / flaeche.height;
+    expect(mitteX, name).toBeGreaterThan(0.4);
+    expect(mitteX, name).toBeLessThan(0.6);
+    expect(mitteY, name).toBeGreaterThan(0.25);
+    expect(mitteY, name).toBeLessThan(0.7);
+    expect(banner.x, name).toBeGreaterThan(flaeche.x);
+  }
+});
+
+test('Leckerli fangen: es fallen auch Gurken und goldene, die Karte sagt es an', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-06T12:00:00') });
+  await spielenOeffnen(page);
+  await expect(page.locator('.zimmer-karte', { hasText: 'Leckerli fangen' })).toContainText('Gurken ausweichen');
+  await page.locator('.zimmer-karte', { hasText: 'Leckerli fangen' }).locator('.zimmer-preis').click();
+  const arten = new Set();
+  for (let t = 0; t < 30; t += 1) {
+    for (const a of await page.locator('.zimmer-spiel [data-art]').evaluateAll((els) => els.map((e) => e.dataset.art))) arten.add(a);
+    await page.clock.runFor(1000);
+  }
+  expect([...arten].every((a) => ['fisch', 'keks', 'gold', 'gurke'].includes(a))).toBe(true);
+  expect(arten.size).toBeGreaterThanOrEqual(2);
 });

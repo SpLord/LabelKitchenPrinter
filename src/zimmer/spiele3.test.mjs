@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   amBoden, BLASEN, blaseNeu, blaseHoehe, blaseWeg, blasenLaune,
   NACHMACHEN, nachmachenStart, naechsteRunde, nachmachenTipp, nachmachenRunden, nachmachenLohn,
-  WOLLE, wurfZiel, angekommen, wolleLaune,
+  WOLLE, wurfZiel, angekommen, wolleLaune, blaseWert,
 } from './spiele3.js';
 
 test('amBoden: Ziele bleiben auf der freien Bodenfläche', () => {
@@ -68,4 +68,15 @@ test('Apportieren: Wurfziel auf dem Boden, angekommen erst in der Nähe', () => 
   assert.equal(angekommen(WOLLE.heim, WOLLE.heim), true);
   assert.equal(wolleLaune(2), 2 * WOLLE.laune);
   assert.equal(wolleLaune(100), WOLLE.launeMax);
+});
+
+/* 2.17.0 */
+test('Seifenblasen: goldene sind selten und zählen dreifach', () => {
+  const gold = blaseNeu(1, 0, () => 0.05);
+  const normal = blaseNeu(2, 0, () => 0.5);
+  assert.equal(gold.gold, true);
+  assert.equal(normal.gold, false);
+  assert.equal(blaseWert(gold), BLASEN.goldWert);
+  assert.equal(blaseWert(normal), 1);
+  assert.ok(BLASEN.goldAnteil < 0.25);
 });

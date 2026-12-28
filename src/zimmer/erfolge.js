@@ -44,6 +44,8 @@ export const ERFOLGE = [
   { id: 'blasen200', zaehlt: 'blasen', ziel: 200, lohn: 25, titel: 'Plopp!', text: '200 Seifenblasen platzen lassen' },
   { id: 'apport30', zaehlt: 'apport', ziel: 30, lohn: 25, titel: 'Fast ein Hund', text: '30-mal apportiert' },
   { id: 'memory10', zaehlt: 'memory', ziel: 10, lohn: 25, titel: 'Elefantengedächtnis', text: '10 Memorys gelöst' },
+  { id: 'kartons300', zaehlt: 'kartons', ziel: 300, lohn: 40, titel: 'Hoch hinaus', text: '300 Kartons gestapelt' },
+  { id: 'brecher5000', zaehlt: 'brecherPunkte', ziel: 5000, lohn: 40, titel: 'Abrissbirne', text: '5000 Punkte im Wollknäuel-Brecher' },
   { id: 'gefunden25', zaehlt: 'gefunden', ziel: 25, lohn: 25, titel: 'Hab dich!', text: '25-mal im Versteckspiel gefunden' },
 ];
 

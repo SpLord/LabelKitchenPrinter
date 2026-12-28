@@ -37,7 +37,8 @@ Karte oder Katze öffnet das Zimmer.
   liegen Häufchen herum. Putzen bringt Münzen, höchstens 30 am Tag.
 - **Spielen:** Federangel, Leckerli fangen, Mäuseloch, Hütchenspiel, Laser,
   Versteckspiel, Memory, Seifenblasen, Nachmachen, Apportieren, Gurkenhüpfer,
-  Leckerli-Drei und -Reise, Angeln. Münzspiele pausieren fünf Minuten.
+  Leckerli-Drei und -Reise, Angeln, Kartonturm, Wollknäuel-Brecher.
+  Münzspiele pausieren fünf Minuten; verdiente Münzen fliegen zum Kontostand.
 - **Laden, Kleiderschrank, Einrichten:** Felle, Zubehör und Möbel mit Vorschau;
   Möbel benutzt sie selbst (Klo, Trinkbrunnen, Kratzbaum, Höhle …).
 - **Tägliches Geschenk** ab 5 Uhr, grösser mit guter Pflege am Vortag und mit

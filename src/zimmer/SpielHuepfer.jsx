@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import KatzePose from './KatzePose.jsx';
 import Bestenliste from './Bestenliste.jsx';
 import useTakt from './useTakt.js';
+import { Hinweis } from './SpielEffekte.jsx';
 import { HINDERNISSE, HUEPFER, huepferLohn, huepferStart, meter, schritt } from './huepfer.js';
 
 const K = { stroke: '#2f2a26', strokeWidth: 4, strokeLinejoin: 'round', strokeLinecap: 'round' };
@@ -130,18 +131,8 @@ export default function SpielHuepfer({ fell, zubehoer, onEnde }) {
           </svg>
         </g>
 
-        {!los && (
-          <g className="zimmer-huepfer-hinweis" transform="translate(512 330)">
-            <rect x="-260" y="-46" width="520" height="92" rx="46" fill="#fff" {...K} />
-            <text textAnchor="middle" y="12" fontSize="34" fontWeight="800" fill="#2f2a26" fontFamily="Roboto, system-ui, sans-serif">Tippen zum Springen!</text>
-          </g>
-        )}
-        {s.vorbei && (
-          <g transform="translate(512 330)" className="zimmer-huepfer-hinweis">
-            <rect x="-220" y="-46" width="440" height="92" rx="46" fill="#fde047" {...K} />
-            <text textAnchor="middle" y="12" fontSize="34" fontWeight="800" fill="#2f2a26" fontFamily="Roboto, system-ui, sans-serif">Autsch! {meter(s)} m</text>
-          </g>
-        )}
+        {!los && <Hinweis y={330} breite={520} text="Tippen zum Springen!" />}
+        {s.vorbei && <Hinweis y={330} breite={440} farbe="#fde047" text={`Autsch! ${meter(s)} m`} />}
       </svg>
       {abschluss && (
         <div className="zimmer-spiel-schluss" onPointerDown={(e) => e.stopPropagation()}>

@@ -37,11 +37,39 @@ export function fallplan(zufall = Math.random, regeln = LECKERLI) {
       x: Math.round(regeln.links + zufall() * (regeln.rechts - regeln.links)),
       ab: Math.round(i * abstand + zufall() * abstand * 0.4),
       fallzeit,
-      art: zufall() < 0.5 ? 'fisch' : 'keks',
+      art: artFuer(zufall(), i),
     });
   }
   return plan;
 }
+
+/*
+  Was fällt (2.17.0): meist Fisch oder Keks, ab und zu ein goldenes (zählt
+  dreifach) – und Gurken, denen man ausweichen muss. Nie eine Gurke zuerst,
+  sonst lernt man als Erstes, dem Napf auszuweichen.
+*/
+export const LECKERLI_WERT = { fisch: 1, keks: 1, gold: 3, gurke: -1 };
+const artFuer = (wurf, i) => {
+  if (wurf < 0.1) return 'gold';
+  if (wurf < 0.28) return i === 0 ? 'keks' : 'gurke';
+  return wurf < 0.64 ? 'fisch' : 'keks';
+};
+
+/* Stand einer Runde: Punkte (= Münzen, gedeckelt), gefangene Leckerlis, Serie. */
+export const SERIE_BONUS_ALLE = 5;
+export const fangStart = () => ({ punkte: 0, gefangen: 0, serie: 0, plus: 0, bonus: false });
+
+/* Etwas ist im Napf gelandet. */
+export function nachFang(s, art) {
+  const wert = LECKERLI_WERT[art] ?? 1;
+  if (wert < 0) return { ...s, punkte: Math.max(0, s.punkte + wert), serie: 0, plus: wert, bonus: false };
+  const serie = s.serie + 1;
+  const bonus = serie % SERIE_BONUS_ALLE === 0;
+  return { punkte: s.punkte + wert + (bonus ? 1 : 0), gefangen: s.gefangen + 1, serie, plus: wert, bonus };
+}
+
+/* Etwas ist daneben gefallen: ein Leckerli beendet die Serie, eine Gurke soll daneben fallen. */
+export const nachDaneben = (s, art) => ((LECKERLI_WERT[art] ?? 1) < 0 ? s : { ...s, serie: 0, bonus: false });
 
 /* Gefangen, wenn der Napf beim Aufkommen darunter steht. */
 export const gefangen = (leckerliX, napfX, regeln = LECKERLI) =>

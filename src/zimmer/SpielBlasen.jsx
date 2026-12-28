@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { BLASEN, amBoden, blaseHoehe, blaseNeu, blaseWeg } from './spiele3.js';
+import { BLASEN, amBoden, blaseHoehe, blaseNeu, blaseWeg, blaseWert } from './spiele3.js';
+import { Aufsteiger, Funken } from './SpielEffekte.jsx';
 
 /*
   Seifenblasen (2.10.0): Blasen steigen vom Boden auf. Antippen lässt sie
@@ -38,8 +39,8 @@ export default function SpielBlasen({ katze, onPlatzt, onEnde }) {
   const platzen = (b) => {
     const y = blaseHoehe(b, Date.now());
     setBlasen((alt) => alt.filter((x) => x.id !== b.id));
-    setPlatzer((p) => [...p.slice(-4), { id: b.id, x: b.x, y, r: b.r }]);
-    setAnzahl((n) => n + 1);
+    setPlatzer((p) => [...p.slice(-4), { id: b.id, x: b.x, y, r: b.r, gold: b.gold }]);
+    setAnzahl((n) => n + blaseWert(b));
     katzeRef.current.folge(amBoden({ x: b.x, y: 640 }));
     onPlatzt?.();
   };
@@ -51,7 +52,8 @@ export default function SpielBlasen({ katze, onPlatzt, onEnde }) {
           <g key={b.id} transform={`translate(${b.x} ${BLASEN.start})`}>
             <g className="zimmer-blase-steigt" style={{ '--steigen': `${BLASEN.ende - BLASEN.start}px`, animationDuration: `${b.dauer}ms` }}>
               <g className="zimmer-blase-wabert" onPointerDown={() => platzen(b)} role="button" aria-label="Seifenblase" data-blase={b.id}>
-                <circle r={b.r} fill="#e0f2fe" fillOpacity="0.35" stroke="#7dd3fc" strokeWidth="3" />
+                <circle r={b.r} fill={b.gold ? '#fef08a' : '#e0f2fe'} fillOpacity={b.gold ? 0.6 : 0.35}
+                        stroke={b.gold ? '#eab308' : '#7dd3fc'} strokeWidth="3" data-gold={b.gold ? '' : undefined} />
                 <path d={`M${-b.r * 0.5} ${-b.r * 0.35} a${b.r * 0.6} ${b.r * 0.6} 0 0 1 ${b.r * 0.45} ${-b.r * 0.3}`} fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
                 <circle r={b.r + 10} fill="transparent" />
               </g>
@@ -65,6 +67,7 @@ export default function SpielBlasen({ katze, onPlatzt, onEnde }) {
                 <circle key={w} r="4" fill="#7dd3fc" transform={`rotate(${w}) translate(${p.r} 0)`} />
               ))}
             </g>
+            {p.gold && <><Funken x={0} y={0} groesse={1.2} /><Aufsteiger x={0} y={-20} text={`+${BLASEN.goldWert}`} groesse={34} /></>}
           </g>
         ))}
       </svg>

@@ -1,12 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { festhalten, inSzene } from './SpielFederangel.jsx';
-import { LECKERLI, fallplan, gefangen } from './spiele.js';
+import { LECKERLI, fallplan, fangStart, gefangen, nachDaneben, nachFang } from './spiele.js';
+import { Funken } from './SpielEffekte.jsx';
 
 const K = { stroke: '#2f2a26', strokeLinejoin: 'round', strokeLinecap: 'round' };
 
-const Leckerli = ({ art }) => (art === 'fisch'
-  ? <g {...K} strokeWidth="3.5"><path d="M-20 0 q14 -16 30 0 q-16 16 -30 0 Z" fill="#fb923c" /><path d="M-20 0 l-12 -9 v18 Z" fill="#fb923c" /><circle cx="2" cy="-2" r="2.5" fill="#2f2a26" stroke="none" /></g>
-  : <g {...K} strokeWidth="3.5"><circle r="15" fill="#d6a15d" /><circle cx="-5" cy="-4" r="2.5" fill="#7c4a1e" stroke="none" /><circle cx="5" cy="3" r="2.5" fill="#7c4a1e" stroke="none" /><circle cx="-2" cy="7" r="2" fill="#7c4a1e" stroke="none" /></g>);
+const FISCH = (farbe) => (
+  <g {...K} strokeWidth="3.5"><path d="M-20 0 q14 -16 30 0 q-16 16 -30 0 Z" fill={farbe} /><path d="M-20 0 l-12 -9 v18 Z" fill={farbe} /><circle cx="2" cy="-2" r="2.5" fill="#2f2a26" stroke="none" /></g>
+);
+const BILD = {
+  fisch: FISCH('#fb923c'),
+  keks: <g {...K} strokeWidth="3.5"><circle r="15" fill="#d6a15d" /><circle cx="-5" cy="-4" r="2.5" fill="#7c4a1e" stroke="none" /><circle cx="5" cy="3" r="2.5" fill="#7c4a1e" stroke="none" /><circle cx="-2" cy="7" r="2" fill="#7c4a1e" stroke="none" /></g>,
+  // Golden: zählt dreifach (2.17.0)
+  gold: <g><circle r="26" fill="#fef08a" opacity="0.6" className="zimmer-leckerli-glanz" />{FISCH('#facc15')}</g>,
+  // Gurke: ausweichen! Wie im Gurkenhüpfer
+  gurke: (
+    <g {...K} strokeWidth="3.5">
+      <path d="M-24 2 C-26 -16 22 -22 24 -6 C26 8 -22 14 -24 2 Z" fill="#4ade80" />
+      <g fill="#166534" stroke="none"><circle cx="-10" cy="-6" r="2.2" /><circle cx="2" cy="-10" r="2.2" /><circle cx="12" cy="-5" r="2.2" /></g>
+    </g>
+  ),
+};
+const Leckerli = ({ art }) => BILD[art] ?? BILD.keks;
 
 /*
   Bis zu 10 Münzen je Runde, danach kurze Pause (pause.js; bis 2.11.0 eine Stunde) – die
@@ -21,7 +36,12 @@ export default function SpielLeckerli({ onEnde }) {
   const [napfX, setNapfX] = useState(512);
   const napfRef = useRef(512);
   const [fallend, setFallend] = useState([]);   // { id, x, fallzeit, art, status }
-  const [faenge, setFaenge] = useState(0);
+  // Punkte, gefangene Leckerlis und Serie (Regeln: nachFang in spiele.js)
+  const [stand, setStand] = useState(fangStart);
+  // Über einen Ref fortschreiben: die Timer unten laufen aus einem einzigen Effekt
+  const standRef = useRef(stand);
+  const setzeStand = (neu) => { standRef.current = neu; setStand(neu); };
+  const [ruck, setRuck] = useState(0);   // Gurke im Napf: er wackelt
   const [rest, setRest] = useState(LECKERLI.dauer);
   const [pops, setPops] = useState([]);
 
@@ -34,8 +54,13 @@ export default function SpielLeckerli({ onEnde }) {
       uhren.push(setTimeout(() => {
         const drin = gefangen(l.x, napfRef.current);
         if (drin) {
-          setFaenge((n) => n + 1);
-          setPops((p) => [...p.slice(-4), { id: l.id, x: l.x }]);
+          const neu = nachFang(standRef.current, l.art);
+          const text = `${neu.plus > 0 ? '+' : '−'}${Math.abs(neu.plus)}${neu.bonus ? ' Serie!' : ''}`;
+          setzeStand(neu);
+          setPops((p) => [...p.slice(-4), { id: l.id, x: l.x, text, art: l.art }]);
+          if (l.art === 'gurke') setRuck((n) => n + 1);
+        } else {
+          setzeStand(nachDaneben(standRef.current, l.art));
         }
         setFallend((f) => f.map((e) => (e.id === l.id ? { ...e, status: drin ? 'gefangen' : 'daneben' } : e)));
         // Nach kurzer Zeit wegräumen
@@ -49,7 +74,7 @@ export default function SpielLeckerli({ onEnde }) {
     return () => { uhren.forEach(clearTimeout); clearInterval(zeit); };
   }, []);
 
-  useEffect(() => { if (rest === 0) onEnde(faenge); }, [rest, faenge, onEnde]);
+  useEffect(() => { if (rest === 0) onEnde(stand.punkte, stand.gefangen); }, [rest, stand, onEnde]);
 
   const bewegen = (e) => {
     if (!flaecheRef.current) return;
@@ -64,7 +89,7 @@ export default function SpielLeckerli({ onEnde }) {
          role="application" aria-label="Leckerli fangen – den Napf mit dem Finger verschieben">
       <svg viewBox="0 0 1024 768" className="zimmer-spiel-svg" aria-hidden="true">
         {fallend.map((l) => (
-          <g key={l.id} transform={`translate(${l.x} ${LECKERLI.start})`}>
+          <g key={l.id} transform={`translate(${l.x} ${LECKERLI.start})`} data-art={l.art}>
             <g className={`zimmer-leckerli ${l.status}`}
                style={{ '--strecke': `${strecke}px`, animationDuration: `${l.fallzeit}ms` }}>
               <Leckerli art={l.art} />
@@ -73,19 +98,26 @@ export default function SpielLeckerli({ onEnde }) {
         ))}
         {/* Der Napf folgt dem Finger */}
         <g transform={`translate(${napfX} ${LECKERLI.napfHoehe + 26})`} {...K} strokeWidth="5">
-          {/* Golden statt rot: sonst sähe es aus wie ein zweiter Futternapf */}
-          <path d="M-58 -26 h116 l-10 34 h-96 Z" fill="#fbbf24" />
-          <ellipse cx="0" cy="-26" rx="58" ry="10" fill="#b45309" strokeWidth="4" />
-          <path d="M-30 -6 h60" stroke="#fde68a" strokeWidth="5" />
+          <g key={ruck} className={ruck > 0 ? 'zimmer-napf-ruck' : ''}>
+            {/* Golden statt rot: sonst sähe es aus wie ein zweiter Futternapf */}
+            <path d="M-58 -26 h116 l-10 34 h-96 Z" fill="#fbbf24" />
+            <ellipse cx="0" cy="-26" rx="58" ry="10" fill="#b45309" strokeWidth="4" />
+            <path d="M-30 -6 h60" stroke="#fde68a" strokeWidth="5" />
+          </g>
         </g>
+        {/* Funken beim Fang, golden etwas grösser */}
+        {pops.filter((p) => p.art !== 'gurke').map((p) => (
+          <Funken key={p.id} x={p.x} y={LECKERLI.napfHoehe} groesse={p.art === 'gold' ? 1.4 : 0.8} />
+        ))}
       </svg>
       {pops.map((p) => (
-        <span key={p.id} className="zimmer-spiel-plus" style={{ left: `${p.x / 10.24}%` }}>+1</span>
+        <span key={p.id} className={`zimmer-spiel-plus ${p.art === 'gurke' ? 'minus' : ''}`} style={{ left: `${p.x / 10.24}%` }}>{p.text}</span>
       ))}
       <div className="zimmer-spiel-hud">
-        <span><strong>{Math.min(faenge, LECKERLI.maxMuenzen)}</strong> / {LECKERLI.maxMuenzen} Münzen</span>
+        <span><strong>{Math.min(stand.punkte, LECKERLI.maxMuenzen)}</strong> / {LECKERLI.maxMuenzen} Münzen</span>
+        {stand.serie >= 2 && <span className="zimmer-spiel-serie">Serie <strong>{stand.serie}</strong></span>}
         <span className="zimmer-spiel-zeit">{Math.ceil(rest / 1000)} s</span>
-        <button className="zimmer-knopf" onClick={() => onEnde(faenge)}>Fertig</button>
+        <button className="zimmer-knopf" onClick={() => onEnde(stand.punkte, stand.gefangen)}>Fertig</button>
       </div>
     </div>
   );

@@ -240,6 +240,18 @@ export default function Szene({
             {art === 'miauen' ? 'Miau!' : 'ek ek ek'}
           </text>
         )}
+        {/* Fressen und Trinken (2.17.0): man hört und sieht es – Krümel bzw. Tropfen spritzen */}
+        {!laeuft && (art === 'fressen' || art === 'trinken') && (
+          <g pointerEvents="none" data-mampft={art}>
+            <text x={KATZE * 0.5} y="10" className="zimmer-sagt" textAnchor="middle">
+              {art === 'fressen' ? 'mjam mjam' : 'schlapp schlapp'}
+            </text>
+            {[0, 1, 2].map((i) => (
+              <circle key={i} className="zimmer-kruemel" style={{ '--i': i }} cx={KATZE * 0.1 + i * 10} cy={KATZE * 0.8}
+                      r={art === 'fressen' ? 4 : 3.5} fill={art === 'fressen' ? '#a16207' : '#60a5fa'} stroke="#2f2a26" strokeWidth="1.5" />
+            ))}
+          </g>
+        )}
         {schnurrt && (
           <g className="zimmer-prrr" fill="#b45309" fontWeight="800" fontFamily="Roboto, system-ui, sans-serif" data-schnurrt="">
             <text x={KATZE * 0.7} y="40" fontSize="24">prrr</text>

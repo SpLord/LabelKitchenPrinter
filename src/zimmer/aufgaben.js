@@ -35,6 +35,9 @@ export const AUFGABEN = {
   versteck3: { titel: 'Sie im Versteckspiel 3-mal finden', zaehlt: 'gefunden', ziel: 3, lohn: 6 },
   drucken25: { titel: '25 Etiketten drucken', zaehlt: 'drucken', ziel: 25, lohn: 12 },
   besonders: { titel: 'Etwas Besonderes servieren (Milch, Thunfisch, Festmahl)', zaehlt: 'besonders', ziel: 1, lohn: 5 },
+  // 2.17.0
+  brecher300: { titel: '300 Punkte im Wollknäuel-Brecher', zaehlt: 'brecherPunkte', ziel: 300, lohn: 8 },
+  kartons12: { titel: '12 Kartons im Kartonturm stapeln', zaehlt: 'kartons', ziel: 12, lohn: 8 },
 };
 /* So viele Aufgaben gibt es je Schichttag (bis 2.13.0 drei). */
 export const PRO_TAG = 4;
